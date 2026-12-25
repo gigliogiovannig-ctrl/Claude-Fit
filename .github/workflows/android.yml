@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Un push nuovo annulla la build precedente: l'ultima release è sempre la più recente.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -23,14 +28,26 @@ jobs:
         run: bash ./gradlew testDebugUnitTest --stacktrace
       - name: Build APK di debug
         run: bash ./gradlew assembleDebug --stacktrace
-      - name: Nessun permesso INTERNET nell'APK
+      - name: Solo i permessi previsti nell'APK
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
-          "$AAPT" dump permissions "$APK" | tee permessi.txt
-          if grep -q 'android.permission.INTERNET' permessi.txt; then
-            echo "Permesso INTERNET trovato"; exit 1
-          fi
+          "$AAPT" dump permissions "$APK" | sed -n "s/^uses-permission[^:]*: name='\([^']*\)'.*/\1/p" | sort > trovati.txt
+          sort > previsti.txt <<'EOF'
+          android.permission.ACCESS_FINE_LOCATION
+          android.permission.BLUETOOTH
+          android.permission.BLUETOOTH_ADMIN
+          android.permission.BLUETOOTH_CONNECT
+          android.permission.BLUETOOTH_SCAN
+          android.permission.FOREGROUND_SERVICE
+          android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE
+          android.permission.INTERNET
+          android.permission.POST_NOTIFICATIONS
+          android.permission.REQUEST_INSTALL_PACKAGES
+          android.permission.WAKE_LOCK
+          it.giglio.claudefit.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+          EOF
+          diff previsti.txt trovati.txt
           cp "$APK" claude-fit.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -42,3 +59,34 @@ jobs:
         with:
           name: report-test
           path: app/build/reports
+
+  # Pubblica l'APK che "Aggiorna app" scarica. I nomi dei file e del tag sono usati da AppUpdater.kt.
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: claude-fit-apk
+      - name: Pubblica la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          BADGING=$("$AAPT" dump badging claude-fit.apk | grep '^package:')
+          CODE=$(sed -n "s/.* versionCode='\([0-9]*\)'.*/\1/p" <<< "$BADGING")
+          NAME=$(sed -n "s/.* versionName='\([^']*\)'.*/\1/p" <<< "$BADGING")
+          test -n "$CODE" && test -n "$NAME"
+          {
+            echo "versionCode=$CODE"
+            echo "versionName=$NAME"
+            echo "sha256=$(sha256sum claude-fit.apk | cut -d' ' -f1)"
+          } | tee version.properties
+          gh release create "build-$CODE" claude-fit.apk version.properties \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Claude Fit $NAME ($CODE)" \
+            --notes "Dall'app: Orologio → Aggiorna app. Prima installazione: scarica claude-fit.apk."

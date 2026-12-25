@@ -1,6 +1,7 @@
 package it.giglio.claudefit.ui
 
 import android.app.Application
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
@@ -29,6 +30,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val client = app.client
     val scanner = app.scanner
     val live = app.recorder.live
+    val update = app.updater.state
     val sessions: StateFlow<List<SessionEntity>?> =
         app.dao.observeFinished().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -71,6 +73,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _message.value = client.send(WatchCommand.FIND_WATCH) ?: "Comando inviato all'orologio."
         }
+    }
+
+    /** Cerca, scarica e propone ad Android l'installazione dell'ultima versione. */
+    fun updateApp() {
+        viewModelScope.launch {
+            if (sessionBlocksUpdate()) return@launch
+            val apk = app.updater.prepare() ?: return@launch
+            // La sessione può essere partita durante il download.
+            if (sessionBlocksUpdate()) return@launch
+            val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", apk)
+            try {
+                app.startActivity(
+                    Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(uri, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            } catch (e: ActivityNotFoundException) {
+                _message.value = "Android non ha aperto l'installazione."
+            }
+        }
+    }
+
+    /** L'installazione chiude l'app e interromperebbe la misura. */
+    private fun sessionBlocksUpdate(): Boolean {
+        if (live.value == null) return false
+        _message.value = "Termina prima la sessione in corso."
+        return true
     }
 
     suspend fun samples(id: Long): List<HeartSample> = app.dao.samples(id).map { it.toDomain() }

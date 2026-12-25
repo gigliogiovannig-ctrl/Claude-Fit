@@ -1,24 +1,29 @@
 # Claude Fit
 
-App Android personale che legge via Bluetooth LE i dati dello smartwatch **P5** (`MOYOUNG-V2`). Interfaccia in italiano, dati solo sul telefono, nessun accesso a Internet.
+App Android personale che legge via Bluetooth LE i dati dello smartwatch **P5** (`MOYOUNG-V2`). Interfaccia in italiano, dati solo sul telefono. Internet serve solo ad "Aggiorna app".
 
 > Non è un dispositivo medico: i valori sono indicativi.
 
-## Funzioni (v1.0.0)
+## Funzioni (v1.1.0)
 
 - Ricerca del "P5", anche tra i dispositivi associati; l'app ricorda quello scelto e si riconnette da sola.
 - Batteria, passi, distanza, calorie.
 - Battito live con grafico, min/media/max e avviso di contatto assente. La misura è attiva solo durante la sessione e continua a schermo spento.
 - Storico con grafico, eliminazione con conferma, esportazione CSV.
 - Diagnostica: servizi trovati e pacchetti grezzi FEE1/FEE3, con copia e condivisione.
+- "Aggiorna app" (scheda Orologio): scarica da GitHub l'ultima versione e ne propone l'installazione. Si collega solo quando premi il tasto.
 - **"Trova orologio": presente ma disattivato** (vedi sotto).
 
 ## Installare l'APK
 
-1. GitHub → **Actions** → ultima esecuzione verde di "Test e APK" → **Artifacts** → `claude-fit-apk`.
-2. Estrai `claude-fit.apk` dallo zip, aprilo sul telefono e consenti l'installazione da questa origine.
+1. Dal telefono, GitHub → **Releases** → ultima versione → `claude-fit.apk`.
+2. Aprilo e consenti l'installazione da questa origine.
 3. Su Xiaomi/HyperOS: Impostazioni → App → Claude Fit → Risparmio batteria → **Nessuna restrizione**, altrimenti il sistema può fermare le sessioni a schermo spento.
 4. Se l'orologio non si collega, chiudi o scollega l'app ufficiale.
+
+### Aggiornamenti
+
+Ogni push su `main` con build verde pubblica una release (`build-N`) con `claude-fit.apk` e `version.properties` (numero di build, versione, SHA-256). "Aggiorna app" confronta il numero di build, scarica l'APK, ne verifica lo SHA-256 e apre l'installazione di Android. La prima volta Android chiede di consentire l'installazione da Claude Fit. Il repo deve essere pubblico. Non rinominare `android.yml`: il numero di build ripartirebbe da 1.
 
 Tutte le build usano `keystore/claudefit-debug.keystore`, quindi una nuova versione si installa sopra la precedente. È una chiave di solo debug (password `android`), non segreta: non usarla mai per una release.
 
@@ -55,7 +60,7 @@ L'unico punto che scrive su una caratteristica è `GattLink.send`, che accetta s
 
 ## Struttura
 
-`protocol` parser e allowlist · `ble` connessione, coda GATT, scansione, log · `data` Room e registrazione · `domain` statistiche, tratti del grafico, CSV · `service` foreground service · `ui` Compose
+`protocol` parser e allowlist · `ble` connessione, coda GATT, scansione, log · `data` Room e registrazione · `domain` statistiche, tratti del grafico, CSV · `service` foreground service · `update` aggiornamento da GitHub · `ui` Compose
 
 ## Da verificare sull'orologio reale
 
