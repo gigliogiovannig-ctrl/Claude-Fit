@@ -1,0 +1,98 @@
+package it.giglio.claudefit
+
+import it.giglio.claudefit.protocol.*
+import org.junit.Assert.*
+import org.junit.Test
+
+private fun bytes(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
+
+class ProtocolTest {
+    @Test fun `battito a 8 bit con contatto`() =
+        assertEquals(HeartRate(72, Contact.DETECTED), HeartRateParser.parse(bytes(0x06, 72)))
+
+    @Test fun `battito a 8 bit oltre 127 non diventa negativo`() =
+        assertEquals(180, HeartRateParser.parse(bytes(0x06, 180))!!.bpm)
+
+    @Test fun `battito a 16 bit little endian`() =
+        assertEquals(HeartRate(0x012C, Contact.DETECTED), HeartRateParser.parse(bytes(0x07, 0x2C, 0x01)))
+
+    @Test fun `contatto perso rende il valore non valido`() {
+        val hr = HeartRateParser.parse(bytes(0x04, 80))!!
+        assertEquals(Contact.LOST, hr.contact)
+        assertFalse(hr.isValid)
+    }
+
+    @Test fun `contatto non supportato resta valido`() {
+        for (flags in listOf(0x00, 0x02)) {
+            val hr = HeartRateParser.parse(bytes(flags, 80))!!
+            assertEquals(Contact.NOT_SUPPORTED, hr.contact)
+            assertTrue(hr.isValid)
+        }
+    }
+
+    @Test fun `zero bpm non e valido`() = assertFalse(HeartRateParser.parse(bytes(0x06, 0))!!.isValid)
+
+    @Test fun `campi extra dopo il battito sono ignorati`() =
+        assertEquals(65, HeartRateParser.parse(bytes(0x16, 65, 0x10, 0x04))!!.bpm)
+
+    @Test fun `battito troncato`() {
+        assertNull(HeartRateParser.parse(bytes()))
+        assertNull(HeartRateParser.parse(bytes(0x06)))
+        assertNull(HeartRateParser.parse(bytes(0x07, 72)))
+    }
+
+    /** Pacchetto reale di un orologio MOYOUNG-V2, dal README di eyadmkv/oraimo-watch6r. */
+    @Test fun `attivita da cattura pubblicata`() = assertEquals(
+        ActivitySnapshot(1625, 1186, 71),
+        ActivityParser.parse(bytes(0x59, 0x06, 0x00, 0xA2, 0x04, 0x00, 0x47, 0x00, 0x00, 0x06, 0x00, 0x00)),
+    )
+
+    @Test fun `attivita usa tutti i 24 bit`() = assertEquals(
+        ActivitySnapshot(0xFFFFFF, 0x010000, 0x80),
+        ActivityParser.parse(bytes(0xFF, 0xFF, 0xFF, 0, 0, 1, 0x80, 0, 0)),
+    )
+
+    @Test fun `attivita troncata`() {
+        for (n in 0..8) assertNull(ActivityParser.parse(ByteArray(n)))
+    }
+
+    @Test fun batteria() {
+        assertEquals(0, BatteryParser.parse(bytes(0)))
+        assertEquals(100, BatteryParser.parse(bytes(100)))
+        assertNull(BatteryParser.parse(bytes(255)))
+        assertNull(BatteryParser.parse(bytes()))
+    }
+
+    @Test fun esadecimale() = assertEquals("FE EA 05", bytes(0xFE, 0xEA, 5).toHex())
+}
+
+class CommandGuardTest {
+    @Test fun `la allowlist contiene solo trova orologio`() =
+        assertEquals(listOf(WatchCommand.FIND_WATCH), WatchCommand.entries.toList())
+
+    @Test fun `un comando non verificato non si puo codificare`() {
+        for (c in WatchCommand.entries.filterNot { it.enabled })
+            assertThrows(IllegalStateException::class.java) { CommandGuard.encode(c) }
+    }
+
+    @Test fun `un comando non verificato non si puo scrivere`() {
+        for (c in WatchCommand.entries.filterNot { it.enabled })
+            assertFalse(CommandGuard.isWriteAllowed(0xFEE2, CommandGuard.frame(c.code)))
+    }
+
+    @Test fun `nessuna scrittura fuori da FEE2`() {
+        for (uuid in listOf(0xFEE1, 0xFEE3, 0xFEE4, 0xFEE5, 0xFEE6))
+            for (code in 0..255) assertFalse(CommandGuard.isWriteAllowed(uuid, CommandGuard.frame(code)))
+    }
+
+    @Test fun `nessun altro comando su FEE2`() {
+        val enabled = WatchCommand.entries.filter { it.enabled }.map { it.code }
+        for (code in 0..255)
+            assertEquals(code in enabled, CommandGuard.isWriteAllowed(0xFEE2, CommandGuard.frame(code)))
+        assertFalse(CommandGuard.isWriteAllowed(0xFEE2, bytes()))
+        assertFalse(CommandGuard.isWriteAllowed(0xFEE2, CommandGuard.frame(0x61) + bytes(0)))
+    }
+
+    @Test fun `intestazione V2 come da documentazione Gadgetbridge`() =
+        assertEquals("FE EA 20 05 61", CommandGuard.frame(0x61).toHex())
+}

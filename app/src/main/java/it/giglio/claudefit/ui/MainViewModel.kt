@@ -1,0 +1,101 @@
+package it.giglio.claudefit.ui
+
+import android.app.Application
+import android.content.Intent
+import androidx.core.content.FileProvider
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import it.giglio.claudefit.ClaudeFitApp
+import it.giglio.claudefit.ble.BlePermissions
+import it.giglio.claudefit.ble.LinkState
+import it.giglio.claudefit.data.SessionEntity
+import it.giglio.claudefit.domain.HeartSample
+import it.giglio.claudefit.domain.SessionCsv
+import it.giglio.claudefit.protocol.WatchCommand
+import it.giglio.claudefit.service.HeartRateService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as ClaudeFitApp
+    val client = app.client
+    val scanner = app.scanner
+    val live = app.recorder.live
+    val sessions: StateFlow<List<SessionEntity>?> =
+        app.dao.observeFinished().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _permissions = MutableStateFlow(BlePermissions.granted(app))
+    val permissions: StateFlow<Boolean> = _permissions.asStateFlow()
+    private val _hasDevice = MutableStateFlow(app.prefs.address != null)
+    val hasDevice: StateFlow<Boolean> = _hasDevice.asStateFlow()
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    /** Chiamato quando l'app torna in primo piano o cambiano i permessi. */
+    fun onResume() {
+        _permissions.value = BlePermissions.granted(app)
+        val address = app.prefs.address ?: return
+        val state = client.state.value
+        if (_permissions.value && (state is LinkState.Idle || state is LinkState.Failed)) client.connect(address)
+    }
+
+    fun choose(address: String) {
+        scanner.stop()
+        app.prefs.address = address
+        _hasDevice.value = true
+        client.connect(address)
+    }
+
+    fun forget() {
+        if (live.value != null) {
+            _message.value = "Termina prima la sessione in corso."
+            return
+        }
+        app.prefs.address = null
+        _hasDevice.value = false
+        client.disconnect()
+    }
+
+    fun startSession() = HeartRateService.start(app)
+    fun stopSession() = HeartRateService.stop(app)
+
+    fun findWatch() {
+        viewModelScope.launch {
+            _message.value = client.send(WatchCommand.FIND_WATCH) ?: "Comando inviato all'orologio."
+        }
+    }
+
+    suspend fun samples(id: Long): List<HeartSample> = app.dao.samples(id).map { it.toDomain() }
+
+    fun delete(id: Long) {
+        viewModelScope.launch { app.dao.delete(id) }
+    }
+
+    /** Crea il CSV nella cache e restituisce l'intent di condivisione, o null se non riesce. */
+    suspend fun exportCsv(session: SessionEntity): Intent? = try {
+        val file = withContext(Dispatchers.IO) {
+            val folder = File(app.cacheDir, "export").apply { deleteRecursively(); mkdirs() }
+            File(folder, "battito_${fileDate(session.startedAt)}.csv")
+                .apply { writeText(SessionCsv.build(session.startedAt, samples(session.id))) }
+        }
+        val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
+        Intent(Intent.ACTION_SEND)
+            .setType("text/csv")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .apply { clipData = android.content.ClipData.newRawUri(file.name, uri) }
+    } catch (e: IOException) {
+        _message.value = "Esportazione non riuscita: spazio insufficiente?"
+        null
+    }
+
+    fun messageShown() { _message.value = null }
+}
