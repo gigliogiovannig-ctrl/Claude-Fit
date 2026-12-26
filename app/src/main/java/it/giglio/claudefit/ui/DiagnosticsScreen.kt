@@ -73,7 +73,7 @@ fun DiagnosticsScreen(model: MainViewModel, modifier: Modifier = Modifier) {
                 Text("Informazioni", style = MaterialTheme.typography.titleMedium)
                 Text("Claude Fit ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
                 Text("Non è un dispositivo medico: i valori sono indicativi e non servono per diagnosi o cure.")
-                Text("I dati restano sul telefono. L'app non accede a Internet.")
+                Text("I dati restano sul telefono. L'app usa Internet solo per aggiornarsi, quando premi \"Aggiorna app\".")
             }
         }
     }

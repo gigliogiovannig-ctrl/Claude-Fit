@@ -45,6 +45,7 @@ fun WatchScreen(model: MainViewModel, modifier: Modifier = Modifier) {
             !hasDevice -> PickerSection(model)
             else -> ConnectedContent(model)
         }
+        UpdateSection(model)
     }
 }
 

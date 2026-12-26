@@ -7,9 +7,11 @@ import it.giglio.claudefit.ble.WatchClient
 import it.giglio.claudefit.data.AppDatabase
 import it.giglio.claudefit.data.DevicePrefs
 import it.giglio.claudefit.data.SessionRecorder
+import it.giglio.claudefit.update.AppUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import java.io.File
 
 /** Contiene gli oggetti condivisi tra interfaccia e servizio in primo piano. */
 class ClaudeFitApp : Application() {
@@ -19,4 +21,5 @@ class ClaudeFitApp : Application() {
     val scanner by lazy { DeviceScanner(this, scope) }
     val dao by lazy { Room.databaseBuilder(this, AppDatabase::class.java, "claudefit.db").build().sessions() }
     val recorder by lazy { SessionRecorder(client, dao, scope) }
+    val updater by lazy { AppUpdater(File(cacheDir, "update"), BuildConfig.VERSION_CODE) }
 }
