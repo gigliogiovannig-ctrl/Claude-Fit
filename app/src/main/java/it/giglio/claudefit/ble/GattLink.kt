@@ -41,6 +41,9 @@ class GattLink(
     private val closed = CompletableDeferred<String>()
     var heartRateActive = false
 
+    /** Diventa true se telefono e orologio concordano pacchetti più lunghi dei 20 byte di base. */
+    @Volatile private var extendedMtu = false
+
     val services: List<BluetoothGattService> get() = gatt?.services.orEmpty()
 
     private val callback = object : BluetoothGattCallback() {
@@ -50,6 +53,10 @@ class GattLink(
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
                 fail(describe(status))
             }
+        }
+
+        override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
+            if (status == BluetoothGatt.GATT_SUCCESS) extendedMtu = mtu > 23
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) = finish(Kind.SERVICES, null, status)
@@ -114,11 +121,15 @@ class GattLink(
     }
 
     /** Unico punto dell'app che scrive su una caratteristica. */
-    suspend fun send(command: WatchCommand): ByteArray {
-        val data = CommandGuard.encode(command)
+    suspend fun send(command: WatchCommand, payload: List<Int> = emptyList()): ByteArray {
+        val data = CommandGuard.encode(command, payload, extendedMtu)
         val c = find(GattUuids.MOYOUNG_SERVICE, GattUuids.COMMAND) ?: throw GattException("Canale comandi non trovato.")
         check(CommandGuard.isWriteAllowed(c.uuid.short16 ?: -1, data)) { "Scrittura non consentita" }
-        val type = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+        val type = if (c.has(BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)) {
+            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+        } else {
+            BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        }
         operation(Kind.WRITE, c.uuid) { g ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 g.writeCharacteristic(c, data, type) == BluetoothStatusCodes.SUCCESS

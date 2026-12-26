@@ -6,6 +6,7 @@ import it.giglio.claudefit.ble.DeviceScanner
 import it.giglio.claudefit.ble.WatchClient
 import it.giglio.claudefit.data.AppDatabase
 import it.giglio.claudefit.data.DevicePrefs
+import it.giglio.claudefit.data.HealthHistory
 import it.giglio.claudefit.data.SessionRecorder
 import it.giglio.claudefit.update.AppUpdater
 import kotlinx.coroutines.CoroutineScope
@@ -19,7 +20,12 @@ class ClaudeFitApp : Application() {
     val prefs by lazy { DevicePrefs(this) }
     val client by lazy { WatchClient(this, scope) }
     val scanner by lazy { DeviceScanner(this, scope) }
-    val dao by lazy { Room.databaseBuilder(this, AppDatabase::class.java, "claudefit.db").build().sessions() }
+    private val database by lazy {
+        Room.databaseBuilder(this, AppDatabase::class.java, "claudefit.db").addMigrations(AppDatabase.MIGRATION_1_2).build()
+    }
+    val dao by lazy { database.sessions() }
+    val measurements by lazy { database.measurements() }
+    val history by lazy { HealthHistory(client, measurements, scope) }
     val recorder by lazy { SessionRecorder(client, dao, scope) }
     val updater by lazy { AppUpdater(File(cacheDir, "update"), BuildConfig.VERSION_CODE) }
 }

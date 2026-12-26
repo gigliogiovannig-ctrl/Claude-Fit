@@ -3,6 +3,7 @@ package it.giglio.claudefit.ui
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,9 +13,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -32,12 +35,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.giglio.claudefit.data.SessionEntity
+import it.giglio.claudefit.domain.HealthKind
 import it.giglio.claudefit.domain.HeartSample
 import kotlinx.coroutines.launch
 
 @Composable
 fun HistoryScreen(model: MainViewModel, modifier: Modifier = Modifier) {
     val sessions by model.sessions.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableStateOf(HistoryTab.HEART_RATE) }
     var selectedId by rememberSaveable { mutableStateOf<Long?>(null) }
     val selected = sessions?.firstOrNull { it.id == selectedId }
     if (selected != null) {
@@ -45,15 +50,48 @@ fun HistoryScreen(model: MainViewModel, modifier: Modifier = Modifier) {
         SessionDetail(model, selected, modifier, onClose = { selectedId = null })
         return
     }
+    Column(modifier.fillMaxSize()) {
+        Text(
+            "Storico",
+            Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
+            style = MaterialTheme.typography.headlineMedium,
+        )
+        HistoryTabs(tab, onSelect = { tab = it })
+        val kind = tab.kind
+        if (kind != null) HealthHistoryList(model, kind) else SessionList(sessions, onOpen = { selectedId = it })
+    }
+}
+
+/** [kind] è null per le sessioni registrate dall'app. */
+enum class HistoryTab(val label: String, val kind: HealthKind?) {
+    HEART_RATE("Battito", HealthKind.HEART_RATE),
+    OXYGEN("Saturazione", HealthKind.OXYGEN),
+    STRESS("Stress", HealthKind.STRESS),
+    SESSIONS("Sessioni", null),
+}
+
+@Composable
+fun HistoryTabs(selected: HistoryTab, onSelect: (HistoryTab) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        HistoryTab.entries.forEach { item ->
+            FilterChip(selected = item == selected, onClick = { onSelect(item) }, label = { Text(item.label) })
+        }
+    }
+}
+
+@Composable
+private fun SessionList(sessions: List<SessionEntity>?, onOpen: (Long) -> Unit) {
     LazyColumn(
-        modifier.fillMaxSize(),
+        Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { Text("Storico", style = MaterialTheme.typography.headlineMedium) }
         if (sessions?.isEmpty() == true) item { Text("Le sessioni di battito salvate compariranno qui.") }
         items(sessions.orEmpty(), key = { it.id }) { session ->
-            Card(Modifier.fillMaxWidth().clickable { selectedId = session.id }) {
+            Card(Modifier.fillMaxWidth().clickable { onOpen(session.id) }) {
                 Column(Modifier.padding(16.dp)) {
                     Text(dateTime(session.startedAt), style = MaterialTheme.typography.titleMedium)
                     val length = duration((session.endedAt ?: session.startedAt) - session.startedAt)

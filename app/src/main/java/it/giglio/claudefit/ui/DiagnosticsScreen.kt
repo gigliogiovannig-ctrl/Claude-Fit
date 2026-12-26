@@ -27,6 +27,8 @@ import it.giglio.claudefit.BuildConfig
 import it.giglio.claudefit.ble.DeviceInfo
 import it.giglio.claudefit.ble.LogEntry
 import it.giglio.claudefit.ble.ServiceInfo
+import it.giglio.claudefit.data.HistorySync
+import it.giglio.claudefit.domain.HealthKind
 
 @Composable
 fun DiagnosticsScreen(model: MainViewModel, modifier: Modifier = Modifier) {
@@ -35,7 +37,8 @@ fun DiagnosticsScreen(model: MainViewModel, modifier: Modifier = Modifier) {
     val info by model.client.info.collectAsStateWithLifecycle()
     val services by model.client.services.collectAsStateWithLifecycle()
     val entries by model.client.log.entries.collectAsStateWithLifecycle()
-    fun currentReport() = buildReport(stateText(state), info, services, entries)
+    val sync by model.historySync.collectAsStateWithLifecycle()
+    fun currentReport() = buildReport(stateText(state), info, historyText(sync), services, entries)
 
     LazyColumn(
         modifier.fillMaxSize(),
@@ -85,10 +88,15 @@ private fun servicesText(services: List<ServiceInfo>) = services.joinToString("\
     (listOf(s.uuid) + s.characteristics.map { "  ${it.uuid}  ${it.properties}" }).joinToString("\n")
 }
 
-private fun buildReport(state: String, info: DeviceInfo?, services: List<ServiceInfo>, entries: List<LogEntry>) = buildString {
+private fun historyText(sync: HistorySync) = sync.error
+    ?: sync.answered?.let { answered -> HealthKind.entries.joinToString { "${it.label} ${if (it in answered) "sì" else "no"}" } }
+    ?: "non ancora letto"
+
+private fun buildReport(state: String, info: DeviceInfo?, history: String, services: List<ServiceInfo>, entries: List<LogEntry>) = buildString {
     appendLine("Claude Fit ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
     appendLine("Stato: $state")
     info?.let { appendLine("Orologio: ${it.manufacturer} · software ${it.software} · firmware ${it.firmware}") }
+    appendLine("Risposte storico: $history")
     appendLine("\nServizi:\n${servicesText(services)}")
     appendLine("\nLog:")
     entries.forEach { appendLine(line(it)) }

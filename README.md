@@ -4,12 +4,13 @@ App Android personale che legge via Bluetooth LE i dati dello smartwatch **P5** 
 
 > Non è un dispositivo medico: i valori sono indicativi.
 
-## Funzioni (v1.1.0)
+## Funzioni (v1.2.0)
 
 - Ricerca del "P5", anche tra i dispositivi associati; l'app ricorda quello scelto e si riconnette da sola.
 - Batteria, passi, distanza, calorie.
 - Battito live con grafico, min/media/max e avviso di contatto assente. La misura è attiva solo durante la sessione e continua a schermo spento.
-- Storico con grafico, eliminazione con conferma, esportazione CSV.
+- Storico di **battito, saturazione e stress** letto dall'orologio: grafico del giorno, min/media/max, elenco dei giorni. L'orologio conserva solo oggi e ieri; l'app copia i dati sul telefono a ogni collegamento (al massimo ogni 10 minuti) o con "Leggi dall'orologio".
+- Sessioni registrate dall'app: grafico, eliminazione con conferma, esportazione CSV.
 - Diagnostica: servizi trovati e pacchetti grezzi FEE1/FEE3, con copia e condivisione.
 - "Aggiorna app" (scheda Orologio): scarica da GitHub l'ultima versione e ne propone l'installazione. Si collega solo quando premi il tasto.
 - **"Trova orologio": presente ma disattivato** (vedi sotto).
@@ -39,7 +40,19 @@ JDK 17 e Android SDK 36: `./gradlew testDebugUnitTest assembleDebug`
 | Batteria | 0x2A19 | 1 byte, 0-100 | specifica Bluetooth SIG |
 | Passi, metri, kcal | 0xFEE1 | tre interi LE a 24 bit; eventuali byte extra ignorati | [2], [3] |
 | Comandi | 0xFEE2 | `FE EA`, `0x20` + byte alto lunghezza, byte basso, comando, payload; la lunghezza include l'intestazione | [1] |
-| Risposte | 0xFEE3 | stesso formato, solo registrate | [1] |
+| Risposte | 0xFEE3 | stesso formato, divise in più notifiche; ripetono comando e payload della richiesta | [1], [5] |
+
+Letture dello storico (comando e payload, inviati su FEE2):
+
+| Dato | Richiesta | Risposta dopo il payload ripetuto | Fonte |
+|---|---|---|---|
+| Battito automatico | `35 n`, n = 0-3 oggi, 4-7 ieri | 72 byte, uno ogni 5 minuti | [2] con cattura reale, [5], [6] |
+| Saturazione automatica | `3C n`, come il battito | 72 byte, uno ogni 5 minuti | [5], [7] |
+| Ultime misure singole | `AB 00` battito, `AB 02` saturazione | 1 byte ignoto, poi valore + 4 byte di secondi LE | [5]; `AB 02` anche [2] |
+| Stress automatico | `B9 11 03 g`, g = 0 oggi, 1 ieri | un byte ogni 30 minuti | [2], [5] |
+| Ultime misure di stress | `B9 11 02` | 1 byte ignoto, poi valore + 4 byte di secondi LE | [2], [5] |
+
+I secondi contano l'ora locale dell'orologio come se fosse GMT+8. Il valore 0 significa "nessuna misura". Il byte alto della lunghezza è `0x10` finché non viene negoziato un MTU maggiore, poi `0x20` + byte alto.
 
 Fonti:
 
@@ -48,7 +61,11 @@ Fonti:
 3. [DaFitDesktop](https://arijitk.in/posts/dafit-desktop-reverse-engineering-ble-smart-bands/): stesso formato FEE1
 4. [Note di kabbi su Uwatch2](https://gist.github.com/kabbi/854a541c1a32e15fb0dfa3338f4ee4a9): 0x61 = find device
 
-Gadgetbridge è AGPL: qui sono usati solo i fatti del protocollo, nessun codice copiato.
+5. [Vestcodes/blerivo](https://github.com/Vestcodes/blerivo) (Apache-2.0): storico, intestazioni, orario
+6. [jphein/moyoung-watch](https://github.com/jphein/moyoung-watch) (AGPL): battito ogni 5 minuti
+7. [SDK Android di MO YOUNG](https://github.com/moyoung-dev/watch-sdk-android): `0x3C` e durata dello storico
+
+Gadgetbridge e moyoung-watch sono AGPL: qui sono usati solo i fatti del protocollo, nessun codice copiato.
 
 ### Perché "Trova orologio" è disattivato
 
@@ -56,7 +73,7 @@ Più fonti concordano sul comando `0x61`, ma il sorgente di Gadgetbridge non era
 
 ### Sicurezza dell'orologio
 
-L'unico punto che scrive su una caratteristica è `GattLink.send`, che accetta solo FEE2 e solo i comandi attivi nell'allowlist. FEE5 e FEE6 non vengono mai scritte. Nella v1 l'app non invia alcun comando: attiva solo le notifiche.
+L'unico punto che scrive su una caratteristica è `GattLink.send`, che accetta solo FEE2 e solo i comandi attivi nell'allowlist. FEE5 e FEE6 non vengono mai scritte. Dalla v1.2 l'app invia solo le letture dello storico elencate sopra: non avvia sensori e non cambia impostazioni.
 
 ## Struttura
 
@@ -69,3 +86,4 @@ L'unico punto che scrive su una caratteristica è `GattLink.send`, che accetta s
 - Passi, distanza e calorie uguali a quelli dell'orologio (unità: metri e kcal).
 - FEE1 si aggiorna da sola o serve "Aggiorna".
 - Sessione lunga a schermo spento su HyperOS.
+- Storico: a quali letture risponde il P5 (riga "Risposte storico" in Diagnostica) e se valori e orari coincidono con l'orologio.

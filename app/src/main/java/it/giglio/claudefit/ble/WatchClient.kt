@@ -14,8 +14,10 @@ import it.giglio.claudefit.protocol.ActivityParser
 import it.giglio.claudefit.protocol.ActivitySnapshot
 import it.giglio.claudefit.protocol.BatteryParser
 import it.giglio.claudefit.protocol.HeartRateParser
+import it.giglio.claudefit.protocol.PacketAssembler
 import it.giglio.claudefit.protocol.WatchCommand
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -31,6 +33,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 sealed interface LinkState {
@@ -72,6 +75,11 @@ class WatchClient(private val context: Context, private val scope: CoroutineScop
     @Volatile private var link: GattLink? = null
     @Volatile private var heartRateWanted = false
     private val heartRateMutex = Mutex()
+    val heartRateRequested: Boolean get() = heartRateWanted
+
+    private class PendingQuery(val code: Int, val request: List<Int>, val reply: CompletableDeferred<ByteArray>)
+    private val queryMutex = Mutex()
+    @Volatile private var pendingQuery: PendingQuery? = null
 
     init {
         val receiver = object : BroadcastReceiver() {
@@ -131,7 +139,8 @@ class WatchClient(private val context: Context, private val scope: CoroutineScop
                 failures = 0
             }
             _state.value = if (failures == 0) LinkState.Connecting else LinkState.Reconnecting(reason)
-            val current = GattLink(context, adapter.getRemoteDevice(address), ::onNotification)
+            val packets = PacketAssembler()
+            val current = GattLink(context, adapter.getRemoteDevice(address)) { uuid, data -> onNotification(uuid, data, packets) }
             // Assegnato subito: se il Bluetooth si spegne, anche un'attesa di connessione si sblocca.
             link = current
             try {
@@ -247,14 +256,41 @@ class WatchClient(private val context: Context, private val scope: CoroutineScop
         }
     }
 
-    private fun onNotification(uuid: UUID, data: ByteArray) {
+    /**
+     * Legge un dato salvato nell'orologio.
+     * @return il payload della risposta, o null se l'orologio non risponde in tempo.
+     * @throws GattException se il collegamento non è disponibile.
+     */
+    suspend fun query(command: WatchCommand, payload: List<Int>): ByteArray? = queryMutex.withLock {
+        val current = link
+        if (current == null || _state.value != LinkState.Connected) throw GattException("Orologio non connesso.")
+        // Registrata prima dell'invio: la risposta può arrivare prima della conferma di scrittura.
+        val query = PendingQuery(command.code, payload, CompletableDeferred())
+        pendingQuery = query
+        try {
+            log.packet("FEE2 inviato", current.send(command, payload))
+            withTimeoutOrNull(QUERY_TIMEOUT) { query.reply.await() }
+        } finally {
+            pendingQuery = null
+        }
+    }
+
+    private fun onResponse(data: ByteArray, packets: PacketAssembler) {
+        log.packet("FEE3", data)
+        for (packet in packets.feed(data)) {
+            val query = pendingQuery ?: continue
+            if (packet.answers(query.code, query.request)) query.reply.complete(packet.payload)
+        }
+    }
+
+    private fun onNotification(uuid: UUID, data: ByteArray, packets: PacketAssembler) {
         when (uuid) {
             GattUuids.HEART_RATE -> HeartRateParser.parse(data)?.let {
                 _heartRate.tryEmit(HeartSample(System.currentTimeMillis(), it.bpm, it.contact))
             }
             GattUuids.BATTERY_LEVEL -> onBattery(data)
             GattUuids.ACTIVITY -> onActivity(data)
-            GattUuids.RESPONSE -> log.packet("FEE3", data)
+            GattUuids.RESPONSE -> onResponse(data, packets)
         }
     }
 
@@ -269,5 +305,6 @@ class WatchClient(private val context: Context, private val scope: CoroutineScop
 
     private companion object {
         const val DIRECT_ATTEMPTS = 4
+        const val QUERY_TIMEOUT = 4_000L
     }
 }

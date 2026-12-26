@@ -1,6 +1,7 @@
 package it.giglio.claudefit.ui
 
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -10,6 +11,8 @@ private fun format(pattern: String, millis: Long) =
 
 fun dateTime(millis: Long): String = format("EEE d MMM yyyy, HH:mm", millis)
 fun time(millis: Long): String = format("HH:mm:ss", millis)
+fun shortTime(millis: Long): String = format("HH:mm", millis)
+fun longDate(date: LocalDate): String = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ITALIAN).format(date)
 fun fileDate(millis: Long): String = format("yyyy-MM-dd_HH-mm-ss", millis)
 
 fun duration(millis: Long): String {

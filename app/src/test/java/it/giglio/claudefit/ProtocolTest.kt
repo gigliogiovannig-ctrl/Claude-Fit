@@ -67,8 +67,41 @@ class ProtocolTest {
 }
 
 class CommandGuardTest {
-    @Test fun `la allowlist contiene solo trova orologio`() =
-        assertEquals(listOf(WatchCommand.FIND_WATCH), WatchCommand.entries.toList())
+    /** Se cambia, ogni byte nuovo va verificato su una fonte: vedi README. */
+    @Test fun `la allowlist contiene solo letture dello storico`() = assertEquals(
+        (0..7).map { "35 0$it" } + (0..7).map { "3C 0$it" } +
+            listOf("AB 00", "AB 02", "B9 11 02", "B9 11 03 00", "B9 11 03 01"),
+        WatchCommand.entries.filter { it.enabled }
+            .flatMap { c -> c.payloads.map { p -> CommandGuard.frame(c.code, p).drop(4).toByteArray().toHex() } },
+    )
+
+    @Test fun `pacchetti di lettura come nelle fonti`() {
+        assertEquals("FE EA 20 06 AB 02", CommandGuard.encode(WatchCommand.SINGLE_RECORDS, listOf(2)).toHex())
+        assertEquals("FE EA 20 08 B9 11 03 01", CommandGuard.encode(WatchCommand.STRESS, listOf(0x11, 3, 1)).toHex())
+        assertEquals("FE EA 10 06 35 00", CommandGuard.encode(WatchCommand.HEART_RATE_SLOTS, listOf(0), extended = false).toHex())
+    }
+
+    @Test fun `un payload fuori elenco non si puo codificare ne scrivere`() {
+        // B9 01 .. avvia misure o cambia impostazioni; 35 08 e AB 01 non servono.
+        for ((command, payload) in listOf(
+            WatchCommand.STRESS to listOf(0x01, 0x00, 0x00),
+            WatchCommand.STRESS to emptyList(),
+            WatchCommand.HEART_RATE_SLOTS to listOf(8),
+            WatchCommand.SINGLE_RECORDS to listOf(1),
+        )) {
+            assertThrows(IllegalStateException::class.java) { CommandGuard.encode(command, payload) }
+            for (extended in listOf(true, false))
+                assertFalse(CommandGuard.isWriteAllowed(0xFEE2, CommandGuard.frame(command.code, payload, extended)))
+        }
+    }
+
+    @Test fun `le letture sono ammesse solo su FEE2`() {
+        for (c in WatchCommand.entries.filter { it.enabled }) for (p in c.payloads) for (extended in listOf(true, false)) {
+            val data = CommandGuard.encode(c, p, extended)
+            assertTrue(CommandGuard.isWriteAllowed(0xFEE2, data))
+            for (uuid in listOf(0xFEE1, 0xFEE3, 0xFEE5, 0xFEE6)) assertFalse(CommandGuard.isWriteAllowed(uuid, data))
+        }
+    }
 
     @Test fun `un comando non verificato non si puo codificare`() {
         for (c in WatchCommand.entries.filterNot { it.enabled })
@@ -86,9 +119,8 @@ class CommandGuardTest {
     }
 
     @Test fun `nessun altro comando su FEE2`() {
-        val enabled = WatchCommand.entries.filter { it.enabled }.map { it.code }
-        for (code in 0..255)
-            assertEquals(code in enabled, CommandGuard.isWriteAllowed(0xFEE2, CommandGuard.frame(code)))
+        // Tutte le letture hanno un payload: nessun comando vuoto è ammesso.
+        for (code in 0..255) assertFalse(CommandGuard.isWriteAllowed(0xFEE2, CommandGuard.frame(code)))
         assertFalse(CommandGuard.isWriteAllowed(0xFEE2, bytes()))
         assertFalse(CommandGuard.isWriteAllowed(0xFEE2, CommandGuard.frame(0x61) + bytes(0)))
     }
