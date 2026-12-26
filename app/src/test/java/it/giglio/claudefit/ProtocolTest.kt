@@ -68,9 +68,10 @@ class ProtocolTest {
 
 class CommandGuardTest {
     /** Se cambia, ogni byte nuovo va verificato su una fonte: vedi README. */
-    @Test fun `la allowlist contiene solo letture dello storico`() = assertEquals(
+    @Test fun `la allowlist contiene solo letture dello storico e misure a richiesta`() = assertEquals(
         (0..7).map { "35 0$it" } + (0..7).map { "3C 0$it" } +
-            listOf("AB 00", "AB 02", "B9 11 02", "B9 11 03 00", "B9 11 03 01", "32", "33 03", "33 04"),
+            listOf("AB 00", "AB 02", "B9 11 02", "B9 11 03 00", "B9 11 03 01", "32", "33 03", "33 04",
+                "6D 00", "6D FF", "6B 00", "6B FF", "B9 01 00 00"),
         WatchCommand.entries.filter { it.enabled }
             .flatMap { c -> c.payloads.map { p -> CommandGuard.frame(c.code, p).drop(4).toByteArray().toHex() } },
     )
@@ -82,9 +83,11 @@ class CommandGuardTest {
     }
 
     @Test fun `un payload fuori elenco non si puo codificare ne scrivere`() {
-        // B9 01 .. avvia misure o cambia impostazioni; 35 08 e AB 01 non servono.
+        // Altri B9 01 cambiano impostazioni; 35 08 e AB 01 non servono.
         for ((command, payload) in listOf(
-            WatchCommand.STRESS to listOf(0x01, 0x00, 0x00),
+            WatchCommand.MEASURE_STRESS to listOf(0x01, 0x01, 0x00),
+            WatchCommand.MEASURE_HEART_RATE to listOf(0x01),
+            WatchCommand.MEASURE_OXYGEN to emptyList(),
             WatchCommand.STRESS to emptyList(),
             WatchCommand.HEART_RATE_SLOTS to listOf(8),
             WatchCommand.SINGLE_RECORDS to listOf(1),
@@ -97,7 +100,7 @@ class CommandGuardTest {
         }
     }
 
-    @Test fun `le letture sono ammesse solo su FEE2`() {
+    @Test fun `i comandi attivi sono ammessi solo su FEE2`() {
         for (c in WatchCommand.entries.filter { it.enabled }) for (p in c.payloads) for (extended in listOf(true, false)) {
             val data = CommandGuard.encode(c, p, extended)
             assertTrue(CommandGuard.isWriteAllowed(0xFEE2, data))

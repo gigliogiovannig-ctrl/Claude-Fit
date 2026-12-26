@@ -7,7 +7,8 @@ package it.giglio.claudefit.protocol
  * [enabled] va messo a true solo quando OGNI byte del pacchetto è verificato su una fonte
  * o su una cattura del traffico dell'app ufficiale. Fonti nel README.
  *
- * I comandi attivi sono tutti di lettura: non avviano sensori e non cambiano impostazioni.
+ * I comandi attivi leggono lo storico o avviano e fermano una misura (MEASURE_*), che parte
+ * solo quando l'utente preme "Misura ora". Nessuno cambia impostazioni.
  */
 enum class WatchCommand(
     val code: Int,
@@ -37,6 +38,15 @@ enum class WatchCommand(
 
     /** Notti precedenti: 3 la scorsa, 4 quella prima. Con 1 e 2 lo stesso comando dà i passi: non serve. */
     SLEEP_PAST(0x33, enabled = true, payloads = listOf(listOf(3), listOf(4))),
+
+    /** Misura del battito: 0x00 avvia, 0xFF ferma. Il primo payload di ogni MEASURE_* è l'avvio. */
+    MEASURE_HEART_RATE(0x6D, enabled = true, payloads = listOf(listOf(0x00), listOf(0xFF))),
+
+    /** Misura della saturazione: 0x00 avvia, 0xFF ferma. */
+    MEASURE_OXYGEN(0x6B, enabled = true, payloads = listOf(listOf(0x00), listOf(0xFF))),
+
+    /** Misura dello stress: gruppo 0x01, sottocomando 0x00, 0x00 = avvia. Risponde nel gruppo 0x11. */
+    MEASURE_STRESS(0xB9, enabled = true, payloads = listOf(listOf(0x01, 0x00, 0x00))),
 }
 
 object CommandGuard {

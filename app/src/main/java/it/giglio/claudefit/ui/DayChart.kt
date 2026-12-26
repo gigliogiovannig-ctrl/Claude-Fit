@@ -49,7 +49,7 @@ private fun PointerInputScope.nearest(points: List<Measurement>, x: Float): Meas
 fun DayChart(kind: HealthKind, points: List<Measurement>, modifier: Modifier = Modifier) {
     val segments = remember(points) { HealthChart.split(points) }
     var selected by remember(points) { mutableStateOf<Measurement?>(null) }
-    val lineColor = if (kind == HealthKind.HEART_RATE) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+    val lineColor = kind.color
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val cursorColor = MaterialTheme.colorScheme.onSurfaceVariant
     val surface = MaterialTheme.colorScheme.surfaceContainerHighest
