@@ -108,7 +108,7 @@ class HistoryReaderTest {
                 WatchCommand.OXYGEN_SLOTS -> bytes(p[0], if (p[0] == 0) 98 else 0)
                 WatchCommand.SINGLE_RECORDS -> bytes(p[0], 0, if (p[0] == 2) 96 else 71) + stamp(today.atTime(11, 30))
                 WatchCommand.STRESS -> if (p[1] == 3) bytes(0x11, 3, p[2], 0, 40) else bytes(0x11, 2, 0, 57) + stamp(today.atTime(9, 15))
-                WatchCommand.FIND_WATCH -> error("mai richiesto")
+                else -> error("mai richiesto")
             }
         }
         assertEquals(HealthKind.entries.toSet(), answered)

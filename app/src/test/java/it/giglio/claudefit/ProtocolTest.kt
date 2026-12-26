@@ -70,7 +70,7 @@ class CommandGuardTest {
     /** Se cambia, ogni byte nuovo va verificato su una fonte: vedi README. */
     @Test fun `la allowlist contiene solo letture dello storico`() = assertEquals(
         (0..7).map { "35 0$it" } + (0..7).map { "3C 0$it" } +
-            listOf("AB 00", "AB 02", "B9 11 02", "B9 11 03 00", "B9 11 03 01"),
+            listOf("AB 00", "AB 02", "B9 11 02", "B9 11 03 00", "B9 11 03 01", "32", "33 03", "33 04"),
         WatchCommand.entries.filter { it.enabled }
             .flatMap { c -> c.payloads.map { p -> CommandGuard.frame(c.code, p).drop(4).toByteArray().toHex() } },
     )
@@ -88,6 +88,8 @@ class CommandGuardTest {
             WatchCommand.STRESS to emptyList(),
             WatchCommand.HEART_RATE_SLOTS to listOf(8),
             WatchCommand.SINGLE_RECORDS to listOf(1),
+            WatchCommand.SLEEP_PAST to listOf(1),
+            WatchCommand.SLEEP_LATEST to listOf(0),
         )) {
             assertThrows(IllegalStateException::class.java) { CommandGuard.encode(command, payload) }
             for (extended in listOf(true, false))
@@ -119,8 +121,8 @@ class CommandGuardTest {
     }
 
     @Test fun `nessun altro comando su FEE2`() {
-        // Tutte le letture hanno un payload: nessun comando vuoto è ammesso.
-        for (code in 0..255) assertFalse(CommandGuard.isWriteAllowed(0xFEE2, CommandGuard.frame(code)))
+        // Solo il sonno dell'ultima notte si chiede senza payload.
+        for (code in 0..255) assertEquals(code == 0x32, CommandGuard.isWriteAllowed(0xFEE2, CommandGuard.frame(code)))
         assertFalse(CommandGuard.isWriteAllowed(0xFEE2, bytes()))
         assertFalse(CommandGuard.isWriteAllowed(0xFEE2, CommandGuard.frame(0x61) + bytes(0)))
     }

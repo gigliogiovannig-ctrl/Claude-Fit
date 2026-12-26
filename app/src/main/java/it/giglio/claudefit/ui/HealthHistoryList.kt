@@ -88,7 +88,7 @@ fun HealthHistoryContent(
                     "l'orologio conserva gli ultimi due giorni e Claude Fit li copia qui a ogni collegamento.",
             )
         }
-        item { SyncSection(kind, state, sync, onRefresh) }
+        item { SyncSection(kind.label.lowercase(), sync.answered?.contains(kind), state, sync, onRefresh) }
         if (days.orEmpty().size > 1) item { Text("Giorni", style = MaterialTheme.typography.titleMedium) }
         if (days.orEmpty().size > 1) items(days.orEmpty(), key = { it.date.toEpochDay() }) { item ->
             Card(
@@ -108,7 +108,7 @@ fun HealthHistoryContent(
 }
 
 @Composable
-private fun SyncSection(kind: HealthKind, state: LinkState, sync: HistorySync, onRefresh: () -> Unit) {
+internal fun SyncSection(what: String, answered: Boolean?, state: LinkState, sync: HistorySync, onRefresh: () -> Unit) {
     val connected = state == LinkState.Connected
     Section {
         when {
@@ -117,8 +117,8 @@ private fun SyncSection(kind: HealthKind, state: LinkState, sync: HistorySync, o
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             sync.error != null -> Text("Lettura interrotta: ${sync.error}", color = MaterialTheme.colorScheme.error)
-            sync.answered != null && kind !in sync.answered ->
-                Text("L'orologio non ha risposto alla richiesta di ${kind.label.lowercase()}: forse questo modello non la salva.")
+            answered == false ->
+                Text("L'orologio non ha risposto alla richiesta di $what: forse questo modello non la salva.")
             sync.finishedAt != null -> Text("Letto dall'orologio alle ${time(sync.finishedAt)}")
             else -> Text(if (connected) "Storico non ancora letto." else stateText(state))
         }

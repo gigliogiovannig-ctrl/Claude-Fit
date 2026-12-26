@@ -31,6 +31,12 @@ enum class WatchCommand(
 
     /** Gruppo 0x11 = lettura dello stress: 0x02 ultime misure, 0x03 valori automatici di oggi (0) o ieri (1). */
     STRESS(0xB9, enabled = true, payloads = listOf(listOf(0x11, 0x02), listOf(0x11, 0x03, 0), listOf(0x11, 0x03, 1))),
+
+    /** Fasi del sonno dell'ultima notte. */
+    SLEEP_LATEST(0x32, enabled = true),
+
+    /** Notti precedenti: 3 la scorsa, 4 quella prima. Con 1 e 2 lo stesso comando dà i passi: non serve. */
+    SLEEP_PAST(0x33, enabled = true, payloads = listOf(listOf(3), listOf(4))),
 }
 
 object CommandGuard {

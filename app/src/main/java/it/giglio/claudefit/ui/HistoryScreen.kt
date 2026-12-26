@@ -58,15 +58,20 @@ fun HistoryScreen(model: MainViewModel, modifier: Modifier = Modifier) {
         )
         HistoryTabs(tab, onSelect = { tab = it })
         val kind = tab.kind
-        if (kind != null) HealthHistoryList(model, kind) else SessionList(sessions, onOpen = { selectedId = it })
+        when {
+            kind != null -> HealthHistoryList(model, kind)
+            tab == HistoryTab.SLEEP -> SleepList(model)
+            else -> SessionList(sessions, onOpen = { selectedId = it })
+        }
     }
 }
 
-/** [kind] è null per le sessioni registrate dall'app. */
+/** [kind] è null per il sonno e per le sessioni registrate dall'app. */
 enum class HistoryTab(val label: String, val kind: HealthKind?) {
     HEART_RATE("Battito", HealthKind.HEART_RATE),
     OXYGEN("Saturazione", HealthKind.OXYGEN),
     STRESS("Stress", HealthKind.STRESS),
+    SLEEP("Sonno", null),
     SESSIONS("Sessioni", null),
 }
 

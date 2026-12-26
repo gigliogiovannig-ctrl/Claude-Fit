@@ -18,20 +18,23 @@ data class HistorySync(
     val running: Boolean = false,
     val finishedAt: Long? = null,
     val answered: Set<HealthKind>? = null,
+    val sleepAnswered: Boolean? = null,
     val error: String? = null,
 )
 
 /**
- * Copia sul telefono lo storico dell'orologio, che conserva solo gli ultimi due giorni.
+ * Copia sul telefono lo storico dell'orologio, che conserva solo gli ultimi due giorni e tre notti.
  * Parte da sola a ogni collegamento, al massimo ogni [AUTO_INTERVAL].
  */
 class HealthHistory(
     private val client: WatchClient,
     private val dao: MeasurementDao,
+    private val sleepDao: SleepDao,
     private val scope: CoroutineScope,
 ) {
     private val mutex = Mutex()
     private val reader = HistoryReader(client::query) { values -> dao.save(values.map(MeasurementEntity::of)) }
+    private val sleepReader = SleepReader(client::query) { night, records -> sleepDao.replace(night, records) }
     private var lastAttempt: Long? = null
     private val _sync = MutableStateFlow(HistorySync())
     val sync: StateFlow<HistorySync> = _sync.asStateFlow()
@@ -56,8 +59,10 @@ class HealthHistory(
             lastAttempt = SystemClock.elapsedRealtime()
             _sync.update { it.copy(running = true, error = null) }
             val answered = reader.read()
-            client.log.event("Storico letto: ${answered.joinToString().ifEmpty { "nessuna risposta" }}")
-            _sync.value = HistorySync(finishedAt = System.currentTimeMillis(), answered = answered)
+            val sleepAnswered = sleepReader.read()
+            val names = answered.map { it.name } + if (sleepAnswered) listOf("SLEEP") else emptyList()
+            client.log.event("Storico letto: ${names.joinToString().ifEmpty { "nessuna risposta" }}")
+            _sync.value = HistorySync(finishedAt = System.currentTimeMillis(), answered = answered, sleepAnswered = sleepAnswered)
         } catch (e: GattException) {
             _sync.update { it.copy(error = e.message) }
         } finally {
