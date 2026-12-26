@@ -13,6 +13,7 @@ import it.giglio.claudefit.data.toNights
 import it.giglio.claudefit.domain.DaySummary
 import it.giglio.claudefit.domain.HealthKind
 import it.giglio.claudefit.domain.HeartSample
+import it.giglio.claudefit.domain.LinkGroup
 import it.giglio.claudefit.domain.LinkItem
 import it.giglio.claudefit.domain.Measurement
 import it.giglio.claudefit.domain.SessionCsv
@@ -21,11 +22,13 @@ import it.giglio.claudefit.protocol.WatchCommand
 import it.giglio.claudefit.service.HeartRateService
 import it.giglio.claudefit.service.WatchNotificationService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -43,12 +46,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val historySync = app.history.sync
     val links = app.links.enabled
     val audio = app.audio.state
+    val measuring = app.measurer.state
     val sessions: StateFlow<List<SessionEntity>?> =
         app.dao.observeFinished().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Notti salvate, dalla più recente. */
     val nights: StateFlow<List<SleepNight>?> =
         app.sleep.observeAll().map { it.toNights() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Si aggiorna da solo a mezzanotte. */
+    val today: StateFlow<LocalDate> = flow {
+        while (true) {
+            emit(LocalDate.now())
+            delay(30_000)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), LocalDate.now())
 
     private val _permissions = MutableStateFlow(BlePermissions.granted(app))
     val permissions: StateFlow<Boolean> = _permissions.asStateFlow()
@@ -72,6 +84,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _message.value = "Termina prima la sessione in corso."
             return
         }
+        // Un'altra lettura o uno spegnimento a metà rovinerebbero la misura.
+        if (item.group == LinkGroup.MEASURES && measureBlocks()) return
         app.links.set(item, on)
     }
 
@@ -93,7 +107,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         client.disconnect()
     }
 
-    fun startSession() = HeartRateService.start(app)
+    fun startSession() {
+        if (!measureBlocks()) HeartRateService.start(app)
+    }
+
+    fun measure(kind: HealthKind) {
+        if (live.value != null) {
+            _message.value = "Termina prima la sessione in corso."
+            return
+        }
+        app.measurer.start(kind)
+    }
+
+    fun cancelMeasure() = app.measurer.cancel()
+
+    private fun measureBlocks(): Boolean {
+        if (!app.measurer.running) return false
+        _message.value = "Attendi la fine della misura in corso."
+        return true
+    }
+
     fun stopSession() = HeartRateService.stop(app)
 
     fun findWatch() {
@@ -113,7 +146,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _message.value = "Termina prima la sessione in corso."
             return
         }
-        app.history.refresh()
+        if (!measureBlocks()) app.history.refresh()
     }
 
     /** Cerca, scarica e propone ad Android l'installazione dell'ultima versione. */

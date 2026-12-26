@@ -10,10 +10,10 @@ enum class LinkGroup(val label: String) {
 enum class LinkItem(val group: LinkGroup, val label: String, val note: String? = null, val defaultOn: Boolean = true) {
     BATTERY(LinkGroup.MEASURES, "Batteria"),
     ACTIVITY(LinkGroup.MEASURES, "Passi, distanza e calorie"),
-    LIVE_HEART(LinkGroup.MEASURES, "Battito live"),
+    LIVE_HEART(LinkGroup.MEASURES, "Misura del battito", "Misura ora e sessioni"),
     HEART_HISTORY(LinkGroup.MEASURES, "Storico battito"),
-    OXYGEN_HISTORY(LinkGroup.MEASURES, "Storico saturazione"),
-    STRESS_HISTORY(LinkGroup.MEASURES, "Storico stress"),
+    OXYGEN_HISTORY(LinkGroup.MEASURES, "Saturazione", "Storico e Misura ora"),
+    STRESS_HISTORY(LinkGroup.MEASURES, "Stress", "Storico e Misura ora"),
     SLEEP(LinkGroup.MEASURES, "Sonno"),
 
     CALLS(LinkGroup.NOTIFICATIONS, "Chiamate", "Avviso con il nome di chi chiama", defaultOn = false),
@@ -36,6 +36,9 @@ enum class LinkItem(val group: LinkGroup, val label: String, val note: String? =
             HealthKind.OXYGEN -> OXYGEN_HISTORY
             HealthKind.STRESS -> STRESS_HISTORY
         }
+
+        /** La voce che permette "Misura ora". */
+        fun measure(kind: HealthKind): LinkItem = if (kind == HealthKind.HEART_RATE) LIVE_HEART else history(kind)
 
         val HISTORY: Set<LinkItem> = HealthKind.entries.map(::history).toSet() + SLEEP
     }

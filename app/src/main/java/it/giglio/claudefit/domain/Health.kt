@@ -13,6 +13,26 @@ data class Measurement(val kind: HealthKind, val timeMillis: Long, val date: Loc
 
 data class DaySummary(val date: LocalDate, val min: Int, val average: Int, val max: Int, val count: Int)
 
+/** Giorni mostrati, oggi compreso. */
+enum class Period(val days: Int) {
+    WEEK(7),
+    MONTH(30);
+
+    fun first(today: LocalDate): LocalDate = today.minusDays(days - 1L)
+    fun contains(date: LocalDate, today: LocalDate): Boolean = date >= first(today) && date <= today
+}
+
+data class PeriodStats(val min: Int, val average: Int, val max: Int) {
+    companion object {
+        /** La media pesa ogni giorno per il numero delle sue misure. */
+        fun of(days: List<DaySummary>): PeriodStats? {
+            if (days.isEmpty()) return null
+            val average = days.sumOf { it.average.toDouble() * it.count } / days.sumOf { it.count }
+            return PeriodStats(days.minOf { it.min }, Math.round(average).toInt(), days.maxOf { it.max })
+        }
+    }
+}
+
 object HealthChart {
     private const val MAX_GAP_MILLIS = 60 * 60_000L
 

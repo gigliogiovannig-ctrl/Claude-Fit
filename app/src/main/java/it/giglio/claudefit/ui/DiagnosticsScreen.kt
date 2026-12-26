@@ -31,7 +31,7 @@ import it.giglio.claudefit.data.HistorySync
 import it.giglio.claudefit.domain.HealthKind
 
 @Composable
-fun DiagnosticsScreen(model: MainViewModel, modifier: Modifier = Modifier) {
+fun DiagnosticsScreen(model: MainViewModel, modifier: Modifier = Modifier, onClose: () -> Unit) {
     val context = LocalContext.current
     val state by model.client.state.collectAsStateWithLifecycle()
     val info by model.client.info.collectAsStateWithLifecycle()
@@ -45,6 +45,7 @@ fun DiagnosticsScreen(model: MainViewModel, modifier: Modifier = Modifier) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        item { TextButton(onClick = onClose) { Text("Torna a Orologio") } }
         item { Text("Diagnostica", style = MaterialTheme.typography.headlineMedium) }
         item { Text(stateText(state)) }
         item {

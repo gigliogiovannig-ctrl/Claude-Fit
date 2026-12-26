@@ -17,7 +17,7 @@ android {
         targetSdk = 36
         // In CI cresce a ogni build, così ogni APK aggiorna il precedente.
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "1.4.0"
+        versionName = "1.5.0"
     }
 
     signingConfigs {
@@ -58,4 +58,5 @@ dependencies {
     ksp(libs.room.compiler)
     implementation(libs.coroutines.android)
     testImplementation(libs.junit)
+    testImplementation(libs.coroutines.test)
 }

@@ -3,6 +3,7 @@ package it.giglio.claudefit.ui
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -41,8 +42,14 @@ fun WatchScreen(model: MainViewModel, modifier: Modifier = Modifier) {
     val permissions by model.permissions.collectAsStateWithLifecycle()
     val hasDevice by model.hasDevice.collectAsStateWithLifecycle()
     var showLinks by rememberSaveable { mutableStateOf(false) }
+    var diagnostics by rememberSaveable { mutableStateOf(false) }
     if (showLinks) {
         LinksScreen(model, onClose = { showLinks = false }, modifier = modifier)
+        return
+    }
+    if (diagnostics) {
+        BackHandler { diagnostics = false }
+        DiagnosticsScreen(model, modifier, onClose = { diagnostics = false })
         return
     }
     ScreenColumn("Claude Fit", modifier) {
@@ -59,6 +66,7 @@ fun WatchScreen(model: MainViewModel, modifier: Modifier = Modifier) {
             }
         }
         UpdateSection(model)
+        TextButton(onClick = { diagnostics = true }) { Text("Diagnostica") }
     }
 }
 

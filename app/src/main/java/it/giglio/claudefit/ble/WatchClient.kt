@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import it.giglio.claudefit.data.LinkPrefs
+import it.giglio.claudefit.data.MeasureLink
 import it.giglio.claudefit.domain.HeartSample
 import it.giglio.claudefit.domain.LinkItem
 import it.giglio.claudefit.protocol.ActivityParser
@@ -18,6 +19,7 @@ import it.giglio.claudefit.protocol.BatteryParser
 import it.giglio.claudefit.protocol.HeartRateParser
 import it.giglio.claudefit.protocol.PacketAssembler
 import it.giglio.claudefit.protocol.WatchCommand
+import it.giglio.claudefit.protocol.WatchPacket
 import it.giglio.claudefit.protocol.u8
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -56,11 +58,15 @@ data class TimedActivity(val value: ActivitySnapshot, val timeMillis: Long)
 
 /** Mantiene il collegamento con l'orologio, si riconnette da solo ed espone i dati decodificati. */
 @SuppressLint("MissingPermission") // I permessi sono controllati in connect().
-class WatchClient(private val context: Context, private val scope: CoroutineScope, private val links: LinkPrefs) {
+class WatchClient(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val links: LinkPrefs,
+) : MeasureLink {
     val log = PacketLog()
 
     private val _state = MutableStateFlow<LinkState>(LinkState.Idle)
-    val state: StateFlow<LinkState> = _state.asStateFlow()
+    override val state: StateFlow<LinkState> = _state.asStateFlow()
     private val _battery = MutableStateFlow<Int?>(null)
     val battery: StateFlow<Int?> = _battery.asStateFlow()
     private val _activity = MutableStateFlow<TimedActivity?>(null)
@@ -70,7 +76,11 @@ class WatchClient(private val context: Context, private val scope: CoroutineScop
     private val _services = MutableStateFlow<List<ServiceInfo>>(emptyList())
     val services: StateFlow<List<ServiceInfo>> = _services.asStateFlow()
     private val _heartRate = MutableSharedFlow<HeartSample>(extraBufferCapacity = 64)
-    val heartRate: SharedFlow<HeartSample> = _heartRate.asSharedFlow()
+    override val heartRate: SharedFlow<HeartSample> = _heartRate.asSharedFlow()
+    private val _packets = MutableSharedFlow<WatchPacket>(extraBufferCapacity = 64)
+
+    /** Pacchetti FEE3 completi. */
+    override val packets: SharedFlow<WatchPacket> = _packets.asSharedFlow()
 
     private val adapter: BluetoothAdapter? = context.getSystemService(BluetoothManager::class.java)?.adapter
     private val bluetoothOn = MutableStateFlow(adapter?.isEnabled == true)
@@ -244,7 +254,7 @@ class WatchClient(private val context: Context, private val scope: CoroutineScop
     }
 
     /** Accende le notifiche del battito solo quando serve; vale anche dopo una riconnessione. */
-    fun setHeartRateEnabled(enabled: Boolean) {
+    override fun setHeartRateEnabled(enabled: Boolean) {
         heartRateWanted = enabled
         scope.launch { syncHeartRate() }
     }
@@ -265,8 +275,7 @@ class WatchClient(private val context: Context, private val scope: CoroutineScop
         if (done == true) current.heartRateActive = wanted
     }
 
-    /** @return null se inviato, altrimenti il messaggio d'errore. */
-    suspend fun send(command: WatchCommand, payload: List<Int> = emptyList()): String? {
+    override suspend fun send(command: WatchCommand, payload: List<Int>): String? {
         val current = link
         if (current == null || _state.value != LinkState.Connected) return "Orologio non connesso."
         return try {
@@ -307,6 +316,7 @@ class WatchClient(private val context: Context, private val scope: CoroutineScop
         if (data.size >= 5 && data.u8(0) == 0xFE && data.u8(1) == 0xEA) hideResponse = data.u8(4) == WatchCommand.SEND_MESSAGE.code
         if (!hideResponse) log.packet("FEE3", data)
         for (packet in packets.feed(data)) {
+            _packets.tryEmit(packet)
             val query = pendingQuery ?: continue
             if (packet.answers(query.code, query.request)) query.reply.complete(packet.payload)
         }

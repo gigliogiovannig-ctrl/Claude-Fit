@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,38 +40,50 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.giglio.claudefit.ble.LinkState
 import it.giglio.claudefit.data.HistorySync
 import it.giglio.claudefit.domain.LinkItem
+import it.giglio.claudefit.domain.Period
 import it.giglio.claudefit.domain.SleepNight
 import it.giglio.claudefit.domain.SleepPhase
 import it.giglio.claudefit.domain.SleepStage
 import java.time.LocalDate
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
+private const val RECENT_NIGHTS = 3
+
 @Composable
-fun SleepList(model: MainViewModel, modifier: Modifier = Modifier) {
+fun SleepScreen(model: MainViewModel, modifier: Modifier = Modifier) {
     val state by model.client.state.collectAsStateWithLifecycle()
     val sync by model.historySync.collectAsStateWithLifecycle()
     val links by model.links.collectAsStateWithLifecycle()
+    val measure by model.measuring.collectAsStateWithLifecycle()
     val nights by model.nights.collectAsStateWithLifecycle()
+    val today by model.today.collectAsStateWithLifecycle()
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
+    var all by rememberSaveable { mutableStateOf(false) }
 
     SleepContent(
-        LinkItem.SLEEP in links, state, sync, nights, selected?.let(LocalDate::ofEpochDay),
+        LinkItem.SLEEP in links, state, sync, measure?.running == true, today, nights, selected?.let(LocalDate::ofEpochDay), all,
         onRefresh = { model.refreshHistory() },
         onNight = { date -> selected = date.toEpochDay().takeIf { it != selected } },
+        onAll = { all = !all },
         modifier = modifier,
     )
 }
 
-/** Elenco delle notti: i dettagli compaiono solo per quella scelta. */
+/** Le notti, con i dettagli solo per quella scelta; sotto, le ore dormite nella settimana e nel mese. */
 @Composable
 fun SleepContent(
     enabled: Boolean,
     state: LinkState,
     sync: HistorySync,
+    measuring: Boolean,
+    today: LocalDate,
     nights: List<SleepNight>?,
     selected: LocalDate?,
+    all: Boolean,
     onRefresh: () -> Unit,
     onNight: (LocalDate) -> Unit,
+    onAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -78,6 +91,7 @@ fun SleepContent(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item { Text("Sonno", style = MaterialTheme.typography.headlineMedium) }
         if (nights?.isEmpty() == true) item {
             Text(
                 "Nessuna notte salvata. Indossa l'orologio mentre dormi: conserva le ultime tre notti " +
@@ -87,7 +101,8 @@ fun SleepContent(
         if (!nights.isNullOrEmpty()) item {
             Text("Tocca una notte per vedere le fasi.", style = MaterialTheme.typography.bodyMedium)
         }
-        items(nights.orEmpty(), key = { it.date.toEpochDay() }) { night ->
+        val shown = nights.orEmpty().let { if (all) it else it.take(RECENT_NIGHTS) }
+        items(shown, key = { it.date.toEpochDay() }) { night ->
             val open = night.date == selected
             Card(
                 Modifier.fillMaxWidth(),
@@ -103,7 +118,43 @@ fun SleepContent(
                 if (open) NightDetail(night)
             }
         }
-        item { SyncSection("sonno", enabled, sync.sleepAnswered, state, sync, onRefresh) }
+        if (nights.orEmpty().size > RECENT_NIGHTS) item {
+            TextButton(onClick = onAll) { Text(if (all) "Mostra solo le ultime" else "Mostra tutte le notti") }
+        }
+        if (nights != null) items(Period.entries, key = { it.name }) { SleepPeriod(it, today, nights) }
+        item { SyncSection("sonno", enabled, sync.sleepAnswered, state, sync, onRefresh, busy = measuring) }
+    }
+}
+
+@Composable
+private fun SleepPeriod(period: Period, today: LocalDate, nights: List<SleepNight>) {
+    val shown = remember(nights, period, today) { nights.filter { period.contains(it.date, today) } }
+    Section {
+        PeriodTitle(period)
+        if (shown.isEmpty()) {
+            Text("Nessuna notte.")
+            return@Section
+        }
+        val average = shown.sumOf { it.asleep } / shown.size
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Metric("Min", shortHours(shown.minOf { it.asleep }), Modifier.weight(1f))
+            Metric("Media", shortHours(average), Modifier.weight(1f))
+            Metric("Max", shortHours(shown.maxOf { it.asleep }), Modifier.weight(1f))
+        }
+        val bars = remember(shown) {
+            shown.map {
+                val hours = it.asleep / 3_600_000f
+                PeriodBar(it.date, 0f, hours, null, "${shortDate(it.date)} · ${hoursMinutes(it.asleep)} di sonno")
+            }
+        }
+        PeriodChart(
+            period, today, bars,
+            axis = 0..(ceil(bars.maxOf { it.high } / 2).toInt() * 2).coerceAtLeast(8) step 2,
+            color = MaterialTheme.colorScheme.primary,
+            description = "Ore di sonno, ${period.label.lowercase()}: media ${hoursMinutes(average)}",
+            axisLabel = { "$it h" },
+        )
+        Text("Ogni notte è nel giorno del risveglio.", style = MaterialTheme.typography.bodySmall)
     }
 }
 

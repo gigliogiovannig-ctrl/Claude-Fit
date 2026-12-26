@@ -4,17 +4,18 @@ App Android personale che legge via Bluetooth LE i dati dello smartwatch **P5** 
 
 > Non è un dispositivo medico: i valori sono indicativi.
 
-## Funzioni (v1.4.0)
+## Funzioni (v1.5.0)
 
 - Ricerca del "P5", anche tra i dispositivi associati; l'app ricorda quello scelto e si riconnette da sola.
 - **Cosa collegare** (scheda Orologio): un interruttore per ogni misura, per ogni tipo di notifica e per l'audio (vedi sotto).
 - Notifiche e chiamate del telefono sull'orologio, solo quelle selezionate.
 - Batteria, passi, distanza, calorie.
-- Battito live con grafico, min/media/max e avviso di contatto assente. La misura è attiva solo durante la sessione e continua a schermo spento.
-- Storico di **battito, saturazione e stress** letto dall'orologio: grafico del giorno, min/media/max, elenco dei giorni. L'orologio conserva solo oggi e ieri; l'app copia i dati sul telefono a ogni collegamento (al massimo ogni 10 minuti) o con "Leggi dall'orologio".
-- **Sonno**: elenco delle notti; toccandone una si vedono grafico delle fasi e durata di sonno profondo, leggero, REM (se l'orologio la distingue) e risvegli. L'orologio conserva tre notti, l'app le tiene tutte.
-- Sessioni registrate dall'app: grafico, eliminazione con conferma, esportazione CSV.
-- Diagnostica: servizi trovati e pacchetti grezzi FEE1/FEE3, con copia e condivisione.
+- Quattro sezioni: **Battito, Saturazione, Stress, Sonno**.
+- Battito, Saturazione e Stress: **"Misura ora"** avvia la misura sull'orologio e salva il risultato; sotto ci sono il grafico di oggi, la settimana (ultimi 7 giorni) e il mese (ultimi 30), con min/media/max.
+- **Sonno**: le ultime notti (toccandone una si vedono fasi e durate; "Mostra tutte le notti" apre l'elenco completo), poi le ore dormite nella settimana e nel mese.
+- L'orologio conserva solo oggi e ieri e le ultime tre notti; l'app copia tutto sul telefono a ogni collegamento (al massimo ogni 10 minuti) o con "Aggiorna storico".
+- Sessioni di battito in continuo (in fondo a Battito): grafico live, eliminazione con conferma, esportazione CSV. Continuano a schermo spento.
+- Diagnostica (in fondo a Orologio): servizi trovati e pacchetti grezzi FEE1/FEE3, con copia e condivisione.
 - "Aggiorna app" (scheda Orologio): scarica da GitHub l'ultima versione e ne propone l'installazione. Si collega solo quando premi il tasto.
 - **"Trova orologio": presente ma disattivato** (vedi sotto).
 
@@ -27,7 +28,7 @@ App Android personale che legge via Bluetooth LE i dati dello smartwatch **P5** 
 
 ### Cosa collegare
 
-- **Misure**: accese all'inizio. Quelle spente non vengono lette dall'orologio; i dati già salvati restano.
+- **Misure**: accese all'inizio. Quelle spente non vengono né lette né avviate; i dati già salvati restano.
 - **Notifiche**: spente all'inizio. Serve l'accesso alle notifiche; se Android lo blocca: Info app → ⋮ → "Consenti impostazioni con limitazioni". Le notifiche silenziose e quelle fermate da "Non disturbare" non partono. Il testo va solo all'orologio: non è salvato né scritto nella Diagnostica.
 - **Audio**: spento all'inizio. L'audio usa il Bluetooth classico, separato dal collegamento BLE. Android non permette a un'app di vietarlo per sempre: Claude Fit lo scollega ogni volta che si collega, anche ad app chiusa, quindi per un istante può risultare attivo. Dopo 5 tentativi in 10 minuti si ferma e avvisa. In alternativa: impostazioni Bluetooth → P5 → disattiva "Audio multimediale" e "Chiamate".
 - Su Xiaomi/HyperOS attiva anche **Avvio automatico** per Claude Fit, altrimenti ad app chiusa notifiche e distacco dell'audio possono fermarsi.
@@ -74,6 +75,16 @@ Notifiche (comando `0x41`, su FEE2):
 
 I pacchetti più lunghi di MTU − 3 byte partono in più scritture di fila [9]. Il testo è limitato a 240 byte.
 
+Misure a richiesta (partono solo premendo "Misura ora"):
+
+| Dato | Avvio | Arresto | Risultato | Fonte |
+|---|---|---|---|---|
+| Battito | `6D 00` | `6D FF` | `6D` + bpm; alcuni modelli mandano invece il battito su 0x2A37 | [6], [8] |
+| Saturazione | `6B 00` | `6B FF` | `6B` + percentuale, dopo circa 75 secondi | [2], [6], [8] |
+| Stress | `B9 01 00 00` | non documentato: finisce da solo | `B9 11 00` + indice | [2]; risultato anche [8] |
+
+I valori 0 e 255 non sono misure e vengono ignorati. L'arresto si invia solo se la misura è annullata o scade prima del risultato, o se il battito è arrivato da 0x2A37. [2] usa `6D 01` per avviare il battito, ma lo indica come da confermare. Nessuna fonte pubblica una cattura reale di queste misure.
+
 Fasi del sonno: 0 sveglio, 1 leggero, 2 profondo, 3 REM. Ogni fase finisce dove inizia la successiva; la notte cambia alle 20:00 [7], [8]. Nessuna fonte pubblica una cattura reale di queste risposte.
 
 I secondi contano l'ora locale dell'orologio come se fosse GMT+8. Il valore 0 significa "nessuna misura". Il byte alto della lunghezza è `0x10` finché non viene negoziato un MTU maggiore, poi `0x20` + byte alto.
@@ -86,9 +97,9 @@ Fonti:
 4. [Note di kabbi su Uwatch2](https://gist.github.com/kabbi/854a541c1a32e15fb0dfa3338f4ee4a9): 0x61 = find device
 
 5. [Vestcodes/blerivo](https://github.com/Vestcodes/blerivo) (Apache-2.0): storico, intestazioni, orario
-6. [jphein/moyoung-watch](https://github.com/jphein/moyoung-watch) (AGPL): battito ogni 5 minuti
+6. [jphein/moyoung-watch](https://github.com/jphein/moyoung-watch) (AGPL): battito ogni 5 minuti e misure a richiesta
 7. [SDK Android di MO YOUNG](https://github.com/moyoung-dev/watch-sdk-android): `0x3C` e durata dello storico
-8. Gadgetbridge, `FetchDataOperation.java` e `MoyoungConstants.java`, letti da un [fork su GitHub](https://github.com/pschmitt/Gadgetbridge): sonno e cambio di notte
+8. Gadgetbridge, `FetchDataOperation.java`, `MoyoungConstants.java` e `MoyoungDeviceSupport.java`, letti da un [fork su GitHub](https://github.com/pschmitt/Gadgetbridge): sonno, cambio di notte e misure a richiesta
 9. Gadgetbridge, `MoyoungDeviceSupport.java` e `MoyoungPacketOut.java`, dallo stesso fork: notifiche e chiamate
 10. AOSP, [`BluetoothA2dp`](https://android.googlesource.com/platform/packages/modules/Bluetooth/+/refs/heads/main/framework/java/android/bluetooth/BluetoothA2dp.java) e `BluetoothHeadset`: `disconnect` richiede solo `BLUETOOTH_CONNECT` ed è consentito alle app nelle liste non-SDK di Android 14, 15 e 16
 
@@ -100,7 +111,7 @@ Più fonti concordano sul comando `0x61`, ma il sorgente di Gadgetbridge non era
 
 ### Sicurezza dell'orologio
 
-L'unico punto che scrive su una caratteristica è `GattLink.send`, che accetta solo FEE2 e solo i comandi attivi nell'allowlist. FEE5 e FEE6 non vengono mai scritte. L'app invia solo le letture dello storico e le notifiche elencate sopra: non avvia sensori e non cambia impostazioni.
+L'unico punto che scrive su una caratteristica è `GattLink.send`, che accetta solo FEE2 e solo i comandi attivi nell'allowlist. FEE5 e FEE6 non vengono mai scritte. L'app invia solo le letture dello storico, le misure a richiesta e le notifiche elencate sopra. Non cambia impostazioni.
 
 ## Struttura
 
@@ -112,6 +123,7 @@ L'unico punto che scrive su una caratteristica è `GattLink.send`, che accetta s
 - 0x2A19 leggibile e corretto.
 - Passi, distanza e calorie uguali a quelli dell'orologio (unità: metri e kcal).
 - FEE1 si aggiorna da sola o serve "Aggiorna".
+- "Misura ora" per battito, saturazione e stress: se l'orologio parte, quanto impiega e se il valore coincide.
 - Sessione lunga a schermo spento su HyperOS.
 - Storico: a quali letture risponde il P5 (riga "Risposte storico" in Diagnostica) e se valori e orari coincidono con l'orologio.
 - Notifiche: arrivo, icona giusta, accenti, testi lunghi, fine della chiamata.
