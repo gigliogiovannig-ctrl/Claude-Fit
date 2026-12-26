@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.giglio.claudefit.ble.BlePermissions
 import it.giglio.claudefit.ble.LinkState
 import it.giglio.claudefit.ble.WATCH_NAME
+import it.giglio.claudefit.domain.LinkItem
 import it.giglio.claudefit.protocol.WatchCommand
 
 private const val OFFICIAL_APP_HINT =
@@ -39,11 +40,23 @@ private const val OFFICIAL_APP_HINT =
 fun WatchScreen(model: MainViewModel, modifier: Modifier = Modifier) {
     val permissions by model.permissions.collectAsStateWithLifecycle()
     val hasDevice by model.hasDevice.collectAsStateWithLifecycle()
+    var showLinks by rememberSaveable { mutableStateOf(false) }
+    if (showLinks) {
+        LinksScreen(model, onClose = { showLinks = false }, modifier = modifier)
+        return
+    }
     ScreenColumn("Claude Fit", modifier) {
         when {
             !permissions -> PermissionSection(model)
             !hasDevice -> PickerSection(model)
-            else -> ConnectedContent(model)
+            else -> {
+                ConnectedContent(model)
+                Section {
+                    Text("Cosa collegare", style = MaterialTheme.typography.titleMedium)
+                    Text("Scegli una per una le misure, le notifiche e l'audio da collegare all'orologio.")
+                    Button(onClick = { showLinks = true }) { Text("Scegli") }
+                }
+            }
         }
         UpdateSection(model)
     }
@@ -111,6 +124,7 @@ private fun ConnectedContent(model: MainViewModel) {
     val state by model.client.state.collectAsStateWithLifecycle()
     val battery by model.client.battery.collectAsStateWithLifecycle()
     val activity by model.client.activity.collectAsStateWithLifecycle()
+    val links by model.links.collectAsStateWithLifecycle()
     val connected = state == LinkState.Connected
 
     Section {
@@ -120,9 +134,9 @@ private fun ConnectedContent(model: MainViewModel) {
         if (state is LinkState.Reconnecting || state is LinkState.Failed) {
             Text(OFFICIAL_APP_HINT, style = MaterialTheme.typography.bodySmall)
         }
-        Metric(if (connected) "Batteria" else "Batteria (ultimo valore)", battery?.let { "$it%" } ?: "–")
+        if (LinkItem.BATTERY in links) Metric(if (connected) "Batteria" else "Batteria (ultimo valore)", battery?.let { "$it%" } ?: "–")
     }
-    Section {
+    if (LinkItem.ACTIVITY in links) Section {
         Text("Attività", style = MaterialTheme.typography.titleMedium)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Metric("Passi", activity?.value?.steps?.toString() ?: "–", Modifier.weight(1f))

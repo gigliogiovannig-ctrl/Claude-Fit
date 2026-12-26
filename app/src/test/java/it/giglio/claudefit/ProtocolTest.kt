@@ -68,7 +68,7 @@ class ProtocolTest {
 
 class CommandGuardTest {
     /** Se cambia, ogni byte nuovo va verificato su una fonte: vedi README. */
-    @Test fun `la allowlist contiene solo letture dello storico`() = assertEquals(
+    @Test fun `i payload fissi della allowlist sono solo letture dello storico`() = assertEquals(
         (0..7).map { "35 0$it" } + (0..7).map { "3C 0$it" } +
             listOf("AB 00", "AB 02", "B9 11 02", "B9 11 03 00", "B9 11 03 01", "32", "33 03", "33 04"),
         WatchCommand.entries.filter { it.enabled }

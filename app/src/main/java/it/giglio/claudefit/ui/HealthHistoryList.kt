@@ -29,6 +29,7 @@ import it.giglio.claudefit.ble.LinkState
 import it.giglio.claudefit.data.HistorySync
 import it.giglio.claudefit.domain.DaySummary
 import it.giglio.claudefit.domain.HealthKind
+import it.giglio.claudefit.domain.LinkItem
 import it.giglio.claudefit.domain.Measurement
 import kotlinx.coroutines.flow.flowOf
 import java.time.LocalDate
@@ -37,6 +38,7 @@ import java.time.LocalDate
 fun HealthHistoryList(model: MainViewModel, kind: HealthKind, modifier: Modifier = Modifier) {
     val state by model.client.state.collectAsStateWithLifecycle()
     val sync by model.historySync.collectAsStateWithLifecycle()
+    val links by model.links.collectAsStateWithLifecycle()
     val days by remember(kind) { model.healthDays(kind) }.collectAsStateWithLifecycle(null)
     var chosenDay by rememberSaveable(kind) { mutableStateOf<Long?>(null) }
     val day = days?.let { list -> list.firstOrNull { it.date.toEpochDay() == chosenDay } ?: list.firstOrNull() }
@@ -44,7 +46,7 @@ fun HealthHistoryList(model: MainViewModel, kind: HealthKind, modifier: Modifier
         .collectAsStateWithLifecycle(emptyList())
 
     HealthHistoryContent(
-        kind, state, sync, days, day, points,
+        kind, LinkItem.history(kind) in links, state, sync, days, day, points,
         onRefresh = { model.refreshHistory() },
         onDay = { chosenDay = it.toEpochDay() },
         modifier = modifier,
@@ -54,6 +56,7 @@ fun HealthHistoryList(model: MainViewModel, kind: HealthKind, modifier: Modifier
 @Composable
 fun HealthHistoryContent(
     kind: HealthKind,
+    enabled: Boolean,
     state: LinkState,
     sync: HistorySync,
     days: List<DaySummary>?,
@@ -88,7 +91,7 @@ fun HealthHistoryContent(
                     "l'orologio conserva gli ultimi due giorni e Claude Fit li copia qui a ogni collegamento.",
             )
         }
-        item { SyncSection(kind.label.lowercase(), sync.answered?.contains(kind), state, sync, onRefresh) }
+        item { SyncSection(kind.label.lowercase(), enabled, sync.answered[kind], state, sync, onRefresh) }
         if (days.orEmpty().size > 1) item { Text("Giorni", style = MaterialTheme.typography.titleMedium) }
         if (days.orEmpty().size > 1) items(days.orEmpty(), key = { it.date.toEpochDay() }) { item ->
             Card(
@@ -108,8 +111,12 @@ fun HealthHistoryContent(
 }
 
 @Composable
-internal fun SyncSection(what: String, answered: Boolean?, state: LinkState, sync: HistorySync, onRefresh: () -> Unit) {
+internal fun SyncSection(what: String, enabled: Boolean, answered: Boolean?, state: LinkState, sync: HistorySync, onRefresh: () -> Unit) {
     val connected = state == LinkState.Connected
+    if (!enabled) {
+        Section { Text("Lettura disattivata in Orologio → Cosa collegare. I dati già salvati restano qui.") }
+        return
+    }
     Section {
         when {
             sync.running -> {

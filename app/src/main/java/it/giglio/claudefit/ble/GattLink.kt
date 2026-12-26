@@ -11,6 +11,7 @@ import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.os.Build
+import it.giglio.claudefit.domain.LinkItem
 import it.giglio.claudefit.protocol.CommandGuard
 import it.giglio.claudefit.protocol.WatchCommand
 import kotlinx.coroutines.CompletableDeferred
@@ -41,8 +42,15 @@ class GattLink(
     private val closed = CompletableDeferred<String>()
     var heartRateActive = false
 
+    /** Dati per cui sono già state attivate le notifiche. */
+    val activeData = mutableSetOf<LinkItem>()
+
     /** Diventa true se telefono e orologio concordano pacchetti più lunghi dei 20 byte di base. */
     @Volatile private var extendedMtu = false
+
+    /** Byte che stanno in una sola scrittura. */
+    @Volatile private var chunkSize = 20
+    private val packetMutex = Mutex()
 
     val services: List<BluetoothGattService> get() = gatt?.services.orEmpty()
 
@@ -56,7 +64,9 @@ class GattLink(
         }
 
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
-            if (status == BluetoothGatt.GATT_SUCCESS) extendedMtu = mtu > 23
+            if (status != BluetoothGatt.GATT_SUCCESS) return
+            extendedMtu = mtu > 23
+            chunkSize = (mtu - 3).coerceAtLeast(20)
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) = finish(Kind.SERVICES, null, status)
@@ -120,7 +130,7 @@ class GattLink(
         }
     }
 
-    /** Unico punto dell'app che scrive su una caratteristica. */
+    /** Unico punto dell'app che scrive su una caratteristica. Un pacchetto lungo parte in più scritture di fila. */
     suspend fun send(command: WatchCommand, payload: List<Int> = emptyList()): ByteArray {
         val data = CommandGuard.encode(command, payload, extendedMtu)
         val c = find(GattUuids.MOYOUNG_SERVICE, GattUuids.COMMAND) ?: throw GattException("Canale comandi non trovato.")
@@ -130,18 +140,27 @@ class GattLink(
         } else {
             BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
         }
+        packetMutex.withLock {
+            val size = chunkSize
+            for (start in data.indices step size) {
+                write(c, data.copyOfRange(start, minOf(start + size, data.size)), type)
+            }
+        }
+        return data
+    }
+
+    private suspend fun write(c: BluetoothGattCharacteristic, chunk: ByteArray, type: Int) {
         operation(Kind.WRITE, c.uuid) { g ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                g.writeCharacteristic(c, data, type) == BluetoothStatusCodes.SUCCESS
+                g.writeCharacteristic(c, chunk, type) == BluetoothStatusCodes.SUCCESS
             } else {
                 @Suppress("DEPRECATION")
-                c.value = data
+                c.value = chunk
                 c.writeType = type
                 @Suppress("DEPRECATION")
                 g.writeCharacteristic(c)
             }
         }
-        return data
     }
 
     val isClosed: Boolean get() = closed.isCompleted

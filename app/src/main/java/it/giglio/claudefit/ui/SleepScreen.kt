@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.giglio.claudefit.ble.LinkState
 import it.giglio.claudefit.data.HistorySync
+import it.giglio.claudefit.domain.LinkItem
 import it.giglio.claudefit.domain.SleepNight
 import it.giglio.claudefit.domain.SleepPhase
 import it.giglio.claudefit.domain.SleepStage
@@ -48,11 +49,12 @@ import kotlin.math.roundToInt
 fun SleepList(model: MainViewModel, modifier: Modifier = Modifier) {
     val state by model.client.state.collectAsStateWithLifecycle()
     val sync by model.historySync.collectAsStateWithLifecycle()
+    val links by model.links.collectAsStateWithLifecycle()
     val nights by model.nights.collectAsStateWithLifecycle()
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
 
     SleepContent(
-        state, sync, nights, selected?.let(LocalDate::ofEpochDay),
+        LinkItem.SLEEP in links, state, sync, nights, selected?.let(LocalDate::ofEpochDay),
         onRefresh = { model.refreshHistory() },
         onNight = { date -> selected = date.toEpochDay().takeIf { it != selected } },
         modifier = modifier,
@@ -62,6 +64,7 @@ fun SleepList(model: MainViewModel, modifier: Modifier = Modifier) {
 /** Elenco delle notti: i dettagli compaiono solo per quella scelta. */
 @Composable
 fun SleepContent(
+    enabled: Boolean,
     state: LinkState,
     sync: HistorySync,
     nights: List<SleepNight>?,
@@ -100,7 +103,7 @@ fun SleepContent(
                 if (open) NightDetail(night)
             }
         }
-        item { SyncSection("sonno", sync.sleepAnswered, state, sync, onRefresh) }
+        item { SyncSection("sonno", enabled, sync.sleepAnswered, state, sync, onRefresh) }
     }
 }
 

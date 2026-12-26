@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.giglio.claudefit.ble.LinkState
 import it.giglio.claudefit.domain.HeartStats
+import it.giglio.claudefit.domain.LinkItem
 import kotlinx.coroutines.delay
 
 private const val STALE_MILLIS = 8_000L
@@ -26,6 +27,8 @@ private const val LIVE_WINDOW_MILLIS = 5 * 60_000L
 fun HeartScreen(model: MainViewModel, modifier: Modifier = Modifier) {
     val state by model.client.state.collectAsStateWithLifecycle()
     val live by model.live.collectAsStateWithLifecycle()
+    val links by model.links.collectAsStateWithLifecycle()
+    val allowed = LinkItem.LIVE_HEART in links
     val connected = state == LinkState.Connected
 
     ScreenColumn("Battito live", modifier) {
@@ -33,8 +36,9 @@ fun HeartScreen(model: MainViewModel, modifier: Modifier = Modifier) {
         if (session == null) {
             Section {
                 Text("La misura è attiva solo durante la sessione, per risparmiare la batteria dell'orologio.")
-                Button(onClick = { model.startSession() }, enabled = connected) { Text("Avvia sessione") }
-                if (!connected) Text(stateText(state), style = MaterialTheme.typography.bodySmall)
+                Button(onClick = { model.startSession() }, enabled = connected && allowed) { Text("Avvia sessione") }
+                if (!allowed) Text("Disattivato in Orologio → Cosa collegare.", style = MaterialTheme.typography.bodySmall)
+                else if (!connected) Text(stateText(state), style = MaterialTheme.typography.bodySmall)
             }
         } else {
             var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
