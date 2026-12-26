@@ -28,17 +28,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import it.giglio.claudefit.R
+import it.giglio.claudefit.domain.HealthKind
 
 private enum class Tab(val label: String, @DrawableRes val icon: Int) {
     WATCH("Orologio", R.drawable.ic_watch),
     HEART("Battito", R.drawable.ic_pulse),
-    HISTORY("Storico", R.drawable.ic_history),
-    DIAGNOSTICS("Diagnostica", R.drawable.ic_diagnostics),
+    OXYGEN("Saturazione", R.drawable.ic_oxygen),
+    STRESS("Stress", R.drawable.ic_stress),
+    SLEEP("Sonno", R.drawable.ic_sleep),
 }
 
 @Composable
@@ -64,7 +67,10 @@ fun AppRoot(model: MainViewModel = viewModel()) {
                         selected = tab == item,
                         onClick = { tab = item },
                         icon = { Icon(painterResource(item.icon), contentDescription = null) },
-                        label = { Text(item.label, maxLines = 1) },
+                        // Cinque voci: con la spaziatura normale "Saturazione" non ci sta.
+                        label = {
+                            Text(item.label, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp))
+                        },
                     )
                 }
             }
@@ -74,8 +80,9 @@ fun AppRoot(model: MainViewModel = viewModel()) {
         when (tab) {
             Tab.WATCH -> WatchScreen(model, modifier)
             Tab.HEART -> HeartScreen(model, modifier)
-            Tab.HISTORY -> HistoryScreen(model, modifier)
-            Tab.DIAGNOSTICS -> DiagnosticsScreen(model, modifier)
+            Tab.OXYGEN -> HealthScreen(model, HealthKind.OXYGEN, modifier)
+            Tab.STRESS -> HealthScreen(model, HealthKind.STRESS, modifier)
+            Tab.SLEEP -> SleepScreen(model, modifier)
         }
     }
 }

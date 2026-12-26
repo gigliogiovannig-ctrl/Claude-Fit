@@ -17,6 +17,12 @@ fun hoursMinutes(millis: Long): String {
     return if (minutes < 60) "$minutes min" else "%d h %02d min".format(minutes / 60, minutes % 60)
 }
 
+/** Durata compatta per i riquadri stretti, come "7h 05m". */
+fun shortHours(millis: Long): String {
+    val minutes = (millis + 30_000) / 60_000
+    return "%dh %02dm".format(minutes / 60, minutes % 60)
+}
+
 /** [wakeUp] è il giorno del risveglio. */
 fun nightTitle(wakeUp: LocalDate): String {
     val evening = wakeUp.minusDays(1)
@@ -26,6 +32,9 @@ fun nightTitle(wakeUp: LocalDate): String {
 
 fun shortTime(millis: Long): String = format("HH:mm", millis)
 fun longDate(date: LocalDate): String = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ITALIAN).format(date)
+fun shortDate(date: LocalDate): String = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ITALIAN).format(date)
+fun weekday(date: LocalDate): String = DateTimeFormatter.ofPattern("EEE", Locale.ITALIAN).format(date)
+fun dayMonth(date: LocalDate): String = DateTimeFormatter.ofPattern("d/M", Locale.ITALIAN).format(date)
 fun fileDate(millis: Long): String = format("yyyy-MM-dd_HH-mm-ss", millis)
 
 fun duration(millis: Long): String {
