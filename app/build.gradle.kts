@@ -17,7 +17,7 @@ android {
         targetSdk = 36
         // In CI cresce a ogni build, così ogni APK aggiorna il precedente.
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "1.2.0"
+        versionName = "1.3.0"
     }
 
     signingConfigs {

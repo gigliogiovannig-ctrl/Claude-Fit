@@ -89,7 +89,10 @@ private fun servicesText(services: List<ServiceInfo>) = services.joinToString("\
 }
 
 private fun historyText(sync: HistorySync) = sync.error
-    ?: sync.answered?.let { answered -> HealthKind.entries.joinToString { "${it.label} ${if (it in answered) "sì" else "no"}" } }
+    ?: sync.answered?.let { answered -> 
+        val answers = HealthKind.entries.map { it.label to (it in answered) } + ("Sonno" to (sync.sleepAnswered == true))
+        answers.joinToString { (label, ok) -> "$label ${if (ok) "sì" else "no"}" }
+    }
     ?: "non ancora letto"
 
 private fun buildReport(state: String, info: DeviceInfo?, history: String, services: List<ServiceInfo>, entries: List<LogEntry>) = buildString {

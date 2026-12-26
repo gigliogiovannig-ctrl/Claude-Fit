@@ -4,12 +4,13 @@ App Android personale che legge via Bluetooth LE i dati dello smartwatch **P5** 
 
 > Non è un dispositivo medico: i valori sono indicativi.
 
-## Funzioni (v1.2.0)
+## Funzioni (v1.3.0)
 
 - Ricerca del "P5", anche tra i dispositivi associati; l'app ricorda quello scelto e si riconnette da sola.
 - Batteria, passi, distanza, calorie.
 - Battito live con grafico, min/media/max e avviso di contatto assente. La misura è attiva solo durante la sessione e continua a schermo spento.
 - Storico di **battito, saturazione e stress** letto dall'orologio: grafico del giorno, min/media/max, elenco dei giorni. L'orologio conserva solo oggi e ieri; l'app copia i dati sul telefono a ogni collegamento (al massimo ogni 10 minuti) o con "Leggi dall'orologio".
+- **Sonno**: elenco delle notti; toccandone una si vedono grafico delle fasi e durata di sonno profondo, leggero, REM (se l'orologio la distingue) e risvegli. L'orologio conserva tre notti, l'app le tiene tutte.
 - Sessioni registrate dall'app: grafico, eliminazione con conferma, esportazione CSV.
 - Diagnostica: servizi trovati e pacchetti grezzi FEE1/FEE3, con copia e condivisione.
 - "Aggiorna app" (scheda Orologio): scarica da GitHub l'ultima versione e ne propone l'installazione. Si collega solo quando premi il tasto.
@@ -51,6 +52,10 @@ Letture dello storico (comando e payload, inviati su FEE2):
 | Ultime misure singole | `AB 00` battito, `AB 02` saturazione | 1 byte ignoto, poi valore + 4 byte di secondi LE | [5]; `AB 02` anche [2] |
 | Stress automatico | `B9 11 03 g`, g = 0 oggi, 1 ieri | un byte ogni 30 minuti | [2], [5] |
 | Ultime misure di stress | `B9 11 02` | 1 byte ignoto, poi valore + 4 byte di secondi LE | [2], [5] |
+| Sonno, ultima notte | `32` senza payload | per ogni fase: tipo, ora e minuto di inizio | [2], [6], [8] |
+| Sonno, notti precedenti | `33 03` la scorsa, `33 04` quella prima | come sopra | [2], [6], [8] |
+
+Fasi del sonno: 0 sveglio, 1 leggero, 2 profondo, 3 REM. Ogni fase finisce dove inizia la successiva; la notte cambia alle 20:00 [7], [8]. Nessuna fonte pubblica una cattura reale di queste risposte.
 
 I secondi contano l'ora locale dell'orologio come se fosse GMT+8. Il valore 0 significa "nessuna misura". Il byte alto della lunghezza è `0x10` finché non viene negoziato un MTU maggiore, poi `0x20` + byte alto.
 
@@ -64,6 +69,7 @@ Fonti:
 5. [Vestcodes/blerivo](https://github.com/Vestcodes/blerivo) (Apache-2.0): storico, intestazioni, orario
 6. [jphein/moyoung-watch](https://github.com/jphein/moyoung-watch) (AGPL): battito ogni 5 minuti
 7. [SDK Android di MO YOUNG](https://github.com/moyoung-dev/watch-sdk-android): `0x3C` e durata dello storico
+8. Gadgetbridge, `FetchDataOperation.java` e `MoyoungConstants.java`, letti da un [fork su GitHub](https://github.com/pschmitt/Gadgetbridge): sonno e cambio di notte
 
 Gadgetbridge e moyoung-watch sono AGPL: qui sono usati solo i fatti del protocollo, nessun codice copiato.
 
@@ -87,3 +93,4 @@ L'unico punto che scrive su una caratteristica è `GattLink.send`, che accetta s
 - FEE1 si aggiorna da sola o serve "Aggiorna".
 - Sessione lunga a schermo spento su HyperOS.
 - Storico: a quali letture risponde il P5 (riga "Risposte storico" in Diagnostica) e se valori e orari coincidono con l'orologio.
+- Sonno: durate, data della notte e orario del risveglio uguali a quelli dell'orologio.

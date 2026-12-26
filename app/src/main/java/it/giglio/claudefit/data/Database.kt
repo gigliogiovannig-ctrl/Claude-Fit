@@ -10,15 +10,20 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import it.giglio.claudefit.domain.DaySummary
 import it.giglio.claudefit.domain.HealthKind
 import it.giglio.claudefit.domain.HeartSample
 import it.giglio.claudefit.domain.Measurement
+import it.giglio.claudefit.domain.SleepNight
+import it.giglio.claudefit.domain.SleepStage
+import it.giglio.claudefit.protocol.SleepRecord
 import it.giglio.claudefit.protocol.Contact
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
+import java.time.ZoneId
 
 /** [endedAt] è null finché la sessione è in corso o se il processo è stato interrotto. */
 @Entity(tableName = "sessions")
@@ -107,17 +112,46 @@ interface MeasurementDao {
     fun observeDay(kind: HealthKind, day: Long): Flow<List<MeasurementEntity>>
 }
 
+/** Inizio di una fase di sonno. [night] è il giorno del risveglio, come giorni dal 1970. */
+@Entity(tableName = "sleep_stages", primaryKeys = ["night", "startMillis"])
+data class SleepStageEntity(val night: Long, val startMillis: Long, val stage: SleepStage)
+
+fun List<SleepStageEntity>.toNights(): List<SleepNight> = groupBy { it.night }
+    .mapNotNull { (night, rows) -> SleepNight.of(LocalDate.ofEpochDay(night), rows.map { it.startMillis to it.stage }) }
+    .sortedByDescending { it.date }
+
+@Dao
+interface SleepDao {
+    @Query("SELECT * FROM sleep_stages ORDER BY night DESC, startMillis")
+    fun observeAll(): Flow<List<SleepStageEntity>>
+
+    @Query("DELETE FROM sleep_stages WHERE night = :night")
+    suspend fun deleteNight(night: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(stages: List<SleepStageEntity>)
+
+    /** L'orologio può ricalcolare una notte: la lettura nuova sostituisce tutta quella vecchia. */
+    @Transaction
+    suspend fun replace(night: LocalDate, records: List<SleepRecord>) {
+        deleteNight(night.toEpochDay())
+        val zone = ZoneId.systemDefault()
+        insert(records.map { SleepStageEntity(night.toEpochDay(), it.time.atZone(zone).toInstant().toEpochMilli(), it.stage) })
+    }
+}
+
 @Database(
-    entities = [SessionEntity::class, SampleEntity::class, MeasurementEntity::class],
-    version = 2,
+    entities = [SessionEntity::class, SampleEntity::class, MeasurementEntity::class, SleepStageEntity::class],
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun sessions(): SessionDao
     abstract fun measurements(): MeasurementDao
+    abstract fun sleep(): SleepDao
 
     companion object {
-        /** Dalla 1.1 alla 1.2: aggiunge le misure, le sessioni salvate restano intatte. */
+        /** Aggiunge le misure: le sessioni salvate restano intatte. */
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -126,6 +160,14 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_measurements_kind_day` ON `measurements` (`kind`, `day`)")
             }
+        }
+
+        /** Aggiunge le fasi del sonno. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) = db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `sleep_stages` (`night` INTEGER NOT NULL, `startMillis` INTEGER NOT NULL, " +
+                    "`stage` TEXT NOT NULL, PRIMARY KEY(`night`, `startMillis`))",
+            )
         }
     }
 }

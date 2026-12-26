@@ -10,11 +10,13 @@ import it.giglio.claudefit.ClaudeFitApp
 import it.giglio.claudefit.ble.BlePermissions
 import it.giglio.claudefit.ble.LinkState
 import it.giglio.claudefit.data.SessionEntity
+import it.giglio.claudefit.data.toNights
 import it.giglio.claudefit.domain.DaySummary
 import it.giglio.claudefit.domain.HealthKind
 import it.giglio.claudefit.domain.HeartSample
 import it.giglio.claudefit.domain.Measurement
 import it.giglio.claudefit.domain.SessionCsv
+import it.giglio.claudefit.domain.SleepNight
 import it.giglio.claudefit.protocol.WatchCommand
 import it.giglio.claudefit.service.HeartRateService
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +42,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val historySync = app.history.sync
     val sessions: StateFlow<List<SessionEntity>?> =
         app.dao.observeFinished().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Notti salvate, dalla più recente. */
+    val nights: StateFlow<List<SleepNight>?> =
+        app.sleep.observeAll().map { it.toNights() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _permissions = MutableStateFlow(BlePermissions.granted(app))
     val permissions: StateFlow<Boolean> = _permissions.asStateFlow()

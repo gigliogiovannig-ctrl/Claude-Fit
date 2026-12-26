@@ -21,11 +21,13 @@ class ClaudeFitApp : Application() {
     val client by lazy { WatchClient(this, scope) }
     val scanner by lazy { DeviceScanner(this, scope) }
     private val database by lazy {
-        Room.databaseBuilder(this, AppDatabase::class.java, "claudefit.db").addMigrations(AppDatabase.MIGRATION_1_2).build()
+        Room.databaseBuilder(this, AppDatabase::class.java, "claudefit.db")
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3).build()
     }
     val dao by lazy { database.sessions() }
     val measurements by lazy { database.measurements() }
-    val history by lazy { HealthHistory(client, measurements, scope) }
+    val sleep by lazy { database.sleep() }
+    val history by lazy { HealthHistory(client, measurements, sleep, scope) }
     val recorder by lazy { SessionRecorder(client, dao, scope) }
     val updater by lazy { AppUpdater(File(cacheDir, "update"), BuildConfig.VERSION_CODE) }
 }
