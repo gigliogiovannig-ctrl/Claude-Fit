@@ -1,0 +1,47 @@
+package it.giglio.claudefit.protocol
+
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+
+/** Valore automatico: [minuteOfDay] è l'inizio dell'intervallo, nell'ora mostrata dall'orologio. */
+data class SlotValue(val daysAgo: Int, val minuteOfDay: Int, val value: Int)
+
+/** Misura singola, con l'ora mostrata dall'orologio. */
+data class RecordValue(val time: LocalDateTime, val value: Int)
+
+/** Storico salvato nell'orologio. Restituisce null se la risposta non ha la forma documentata. */
+object HistoryParser {
+    private const val SLOTS_PER_BLOCK = 72
+    private const val RECORD_SIZE = 5
+    private const val WATCH_UTC_OFFSET_SECONDS = 8 * 3600L
+
+    /** 0x35 e 0x3C: indice del blocco, poi un byte ogni 5 minuti per 6 ore. */
+    fun blocks(payload: ByteArray): List<SlotValue>? {
+        if (payload.isEmpty() || payload.size > SLOTS_PER_BLOCK + 1) return null
+        val index = payload.u8(0)
+        if (index > 7) return null
+        val start = index % 4 * SLOTS_PER_BLOCK * 5
+        return (1 until payload.size).map { SlotValue(index / 4, start + (it - 1) * 5, payload.u8(it)) }
+    }
+
+    /** 0xB9 11 03: giorni fa, poi un byte ogni 30 minuti da mezzanotte. */
+    fun stressDay(payload: ByteArray): List<SlotValue>? {
+        if (payload.size !in 3..(3 + 48) || payload.u8(2) > 1) return null
+        return (3 until payload.size).map { SlotValue(payload.u8(2), (it - 3) * 30, payload.u8(it)) }
+    }
+
+    /** 0xAB: tipo e un byte ignoto, poi le misure. */
+    fun records(payload: ByteArray): List<RecordValue>? = records(payload, header = 2)
+
+    /** 0xB9 11 02: gruppo, sottocomando e un byte ignoto, poi le misure. */
+    fun stressRecords(payload: ByteArray): List<RecordValue>? = records(payload, header = 3)
+
+    /** Ogni misura: valore e secondi little-endian. L'orologio conta la propria ora locale come se fosse GMT+8. */
+    private fun records(payload: ByteArray, header: Int): List<RecordValue>? {
+        if (payload.size < header || (payload.size - header) % RECORD_SIZE != 0) return null
+        return (header until payload.size step RECORD_SIZE).map { i ->
+            val seconds = payload.u24le(i + 1).toLong() or (payload.u8(i + 4).toLong() shl 24)
+            RecordValue(LocalDateTime.ofEpochSecond(seconds + WATCH_UTC_OFFSET_SECONDS, 0, ZoneOffset.UTC), payload.u8(i))
+        }
+    }
+}

@@ -116,8 +116,9 @@ class UpdaterTest {
     }
 
     @Test fun `senza connessione segnala il problema`() = runBlocking {
-        server.close()
-        val updater = updater(current = 6)
+        // Porta chiusa e mai in ascolto: chiudere il server mentre attende può ancora accettare una connessione.
+        val port = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
+        val updater = AppUpdater(folder, 6, "http://127.0.0.1:$port/releases")
         assertNull(updater.prepare())
         assertEquals(UpdateState.Failed("Nessuna connessione a Internet."), updater.state.value)
     }

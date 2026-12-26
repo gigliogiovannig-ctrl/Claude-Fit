@@ -10,20 +10,26 @@ import it.giglio.claudefit.ClaudeFitApp
 import it.giglio.claudefit.ble.BlePermissions
 import it.giglio.claudefit.ble.LinkState
 import it.giglio.claudefit.data.SessionEntity
+import it.giglio.claudefit.domain.DaySummary
+import it.giglio.claudefit.domain.HealthKind
 import it.giglio.claudefit.domain.HeartSample
+import it.giglio.claudefit.domain.Measurement
 import it.giglio.claudefit.domain.SessionCsv
 import it.giglio.claudefit.protocol.WatchCommand
 import it.giglio.claudefit.service.HeartRateService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.time.LocalDate
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as ClaudeFitApp
@@ -31,6 +37,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val scanner = app.scanner
     val live = app.recorder.live
     val update = app.updater.state
+    val historySync = app.history.sync
     val sessions: StateFlow<List<SessionEntity>?> =
         app.dao.observeFinished().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -73,6 +80,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _message.value = client.send(WatchCommand.FIND_WATCH) ?: "Comando inviato all'orologio."
         }
+    }
+
+    fun healthDays(kind: HealthKind): Flow<List<DaySummary>> =
+        app.measurements.observeDays(kind).map { days -> days.map { it.toDomain() } }
+
+    fun healthDay(kind: HealthKind, date: LocalDate): Flow<List<Measurement>> =
+        app.measurements.observeDay(kind, date.toEpochDay()).map { values -> values.map { it.toDomain() } }
+
+    fun refreshHistory() {
+        if (live.value != null) {
+            _message.value = "Termina prima la sessione in corso."
+            return
+        }
+        app.history.refresh()
     }
 
     /** Cerca, scarica e propone ad Android l'installazione dell'ultima versione. */

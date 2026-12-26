@@ -1,32 +1,56 @@
 package it.giglio.claudefit.protocol
 
 /**
- * Allowlist completa dei comandi che l'app può inviare. Non esiste un modo per inviare altro.
+ * Allowlist completa dei comandi che l'app può inviare, con i soli payload ammessi.
+ * Non esiste un modo per inviare altro.
  *
  * [enabled] va messo a true solo quando OGNI byte del pacchetto è verificato su una fonte
- * o su una cattura del traffico dell'app ufficiale.
+ * o su una cattura del traffico dell'app ufficiale. Fonti nel README.
+ *
+ * I comandi attivi sono tutti di lettura: non avviano sensori e non cambiano impostazioni.
  */
-enum class WatchCommand(val code: Int, val enabled: Boolean) {
+enum class WatchCommand(
+    val code: Int,
+    val enabled: Boolean,
+    val payloads: List<List<Int>> = listOf(emptyList()),
+) {
     /**
      * 0x61 = "find device" secondo più fonti indipendenti. Non è però confermato, sul sorgente
      * di Gadgetbridge, che il payload sia vuoto: resta disattivato.
      */
     FIND_WATCH(0x61, enabled = false),
+
+    /** Battito automatico ogni 5 minuti: blocchi di 6 ore, 0-3 oggi e 4-7 ieri. */
+    HEART_RATE_SLOTS(0x35, enabled = true, payloads = (0..7).map { listOf(it) }),
+
+    /** Saturazione automatica, stessa struttura del battito. */
+    OXYGEN_SLOTS(0x3C, enabled = true, payloads = (0..7).map { listOf(it) }),
+
+    /** Ultime misure singole con data e ora: 0x00 battito, 0x02 saturazione. */
+    SINGLE_RECORDS(0xAB, enabled = true, payloads = listOf(listOf(0x00), listOf(0x02))),
+
+    /** Gruppo 0x11 = lettura dello stress: 0x02 ultime misure, 0x03 valori automatici di oggi (0) o ieri (1). */
+    STRESS(0xB9, enabled = true, payloads = listOf(listOf(0x11, 0x02), listOf(0x11, 0x03, 0), listOf(0x11, 0x03, 1))),
 }
 
 object CommandGuard {
     const val WRITABLE_CHARACTERISTIC = 0xFEE2
 
-    /** Pacchetto MOYOUNG-V2: FE EA, 0x20 + byte alto della lunghezza, byte basso, comando. */
-    internal fun frame(code: Int): ByteArray {
-        val length = 5 // intestazione (4) + comando (1); i comandi ammessi non hanno payload
-        return byteArrayOf(0xFE.toByte(), 0xEA.toByte(), (0x20 + (length shr 8)).toByte(), length.toByte(), code.toByte())
+    /**
+     * Pacchetto MOYOUNG-V2: FE EA, byte alto della lunghezza, byte basso, comando, payload.
+     * Il byte alto parte da 0x20 se è stato negoziato un MTU più grande ([extended]), altrimenti è 0x10.
+     */
+    internal fun frame(code: Int, payload: List<Int> = emptyList(), extended: Boolean = true): ByteArray {
+        val length = 5 + payload.size // intestazione (4) + comando (1) + payload
+        val high = if (extended) 0x20 + (length shr 8) else 0x10
+        return (listOf(0xFE, 0xEA, high, length and 0xFF, code) + payload).map { it.toByte() }.toByteArray()
     }
 
-    /** @throws IllegalStateException se il comando non è verificato. */
-    fun encode(command: WatchCommand): ByteArray {
+    /** @throws IllegalStateException se il comando non è verificato o il payload non è in elenco. */
+    fun encode(command: WatchCommand, payload: List<Int> = emptyList(), extended: Boolean = true): ByteArray {
         check(command.enabled) { "Comando ${command.name} non verificato: invio bloccato" }
-        return frame(command.code)
+        check(payload in command.payloads) { "Payload non previsto per ${command.name}: invio bloccato" }
+        return frame(command.code, payload, extended)
     }
 
     /** Ultimo controllo prima della scrittura GATT: solo FEE2, solo pacchetti di comandi attivi. */
@@ -34,6 +58,10 @@ object CommandGuard {
         characteristic: Int,
         data: ByteArray,
         commands: List<WatchCommand> = WatchCommand.entries,
-    ): Boolean = characteristic == WRITABLE_CHARACTERISTIC &&
-        commands.any { it.enabled && frame(it.code).contentEquals(data) }
+    ): Boolean = characteristic == WRITABLE_CHARACTERISTIC && commands.any { command ->
+        command.enabled && command.payloads.any { payload ->
+            frame(command.code, payload, extended = true).contentEquals(data) ||
+                frame(command.code, payload, extended = false).contentEquals(data)
+        }
+    }
 }

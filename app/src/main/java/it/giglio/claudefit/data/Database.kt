@@ -6,12 +6,19 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import it.giglio.claudefit.domain.DaySummary
+import it.giglio.claudefit.domain.HealthKind
 import it.giglio.claudefit.domain.HeartSample
+import it.giglio.claudefit.domain.Measurement
 import it.giglio.claudefit.protocol.Contact
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
 
 /** [endedAt] è null finché la sessione è in corso o se il processo è stato interrotto. */
 @Entity(tableName = "sessions")
@@ -70,7 +77,55 @@ interface SessionDao {
     suspend fun delete(id: Long)
 }
 
-@Database(entities = [SessionEntity::class, SampleEntity::class], version = 1, exportSchema = false)
+/** Misura letta dallo storico dell'orologio. [day] è la data locale come giorni dal 1970. */
+@Entity(tableName = "measurements", primaryKeys = ["kind", "timeMillis"], indices = [Index("kind", "day")])
+data class MeasurementEntity(val kind: HealthKind, val timeMillis: Long, val day: Long, val value: Int) {
+    fun toDomain() = Measurement(kind, timeMillis, LocalDate.ofEpochDay(day), value)
+
+    companion object {
+        fun of(m: Measurement) = MeasurementEntity(m.kind, m.timeMillis, m.date.toEpochDay(), m.value)
+    }
+}
+
+data class DayRow(val day: Long, val min: Int, val average: Double, val max: Int, val count: Int) {
+    fun toDomain() = DaySummary(LocalDate.ofEpochDay(day), min, Math.round(average).toInt(), max, count)
+}
+
+@Dao
+interface MeasurementDao {
+    /** Rileggere gli stessi intervalli aggiorna i valori senza creare doppioni. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(values: List<MeasurementEntity>)
+
+    @Query(
+        "SELECT day, MIN(value) AS min, AVG(value) AS average, MAX(value) AS max, COUNT(*) AS count " +
+            "FROM measurements WHERE kind = :kind GROUP BY day ORDER BY day DESC",
+    )
+    fun observeDays(kind: HealthKind): Flow<List<DayRow>>
+
+    @Query("SELECT * FROM measurements WHERE kind = :kind AND day = :day ORDER BY timeMillis")
+    fun observeDay(kind: HealthKind, day: Long): Flow<List<MeasurementEntity>>
+}
+
+@Database(
+    entities = [SessionEntity::class, SampleEntity::class, MeasurementEntity::class],
+    version = 2,
+    exportSchema = false,
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun sessions(): SessionDao
+    abstract fun measurements(): MeasurementDao
+
+    companion object {
+        /** Dalla 1.1 alla 1.2: aggiunge le misure, le sessioni salvate restano intatte. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `measurements` (`kind` TEXT NOT NULL, `timeMillis` INTEGER NOT NULL, " +
+                        "`day` INTEGER NOT NULL, `value` INTEGER NOT NULL, PRIMARY KEY(`kind`, `timeMillis`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_measurements_kind_day` ON `measurements` (`kind`, `day`)")
+            }
+        }
+    }
 }
