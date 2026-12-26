@@ -9,8 +9,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
+import it.giglio.claudefit.data.LinkPrefs
 import it.giglio.claudefit.data.MeasureLink
 import it.giglio.claudefit.domain.HeartSample
+import it.giglio.claudefit.domain.LinkItem
 import it.giglio.claudefit.protocol.ActivityParser
 import it.giglio.claudefit.protocol.ActivitySnapshot
 import it.giglio.claudefit.protocol.BatteryParser
@@ -18,6 +20,7 @@ import it.giglio.claudefit.protocol.HeartRateParser
 import it.giglio.claudefit.protocol.PacketAssembler
 import it.giglio.claudefit.protocol.WatchCommand
 import it.giglio.claudefit.protocol.WatchPacket
+import it.giglio.claudefit.protocol.u8
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -55,7 +58,11 @@ data class TimedActivity(val value: ActivitySnapshot, val timeMillis: Long)
 
 /** Mantiene il collegamento con l'orologio, si riconnette da solo ed espone i dati decodificati. */
 @SuppressLint("MissingPermission") // I permessi sono controllati in connect().
-class WatchClient(private val context: Context, private val scope: CoroutineScope) : MeasureLink {
+class WatchClient(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val links: LinkPrefs,
+) : MeasureLink {
     val log = PacketLog()
 
     private val _state = MutableStateFlow<LinkState>(LinkState.Idle)
@@ -81,11 +88,13 @@ class WatchClient(private val context: Context, private val scope: CoroutineScop
     @Volatile private var link: GattLink? = null
     @Volatile private var heartRateWanted = false
     private val heartRateMutex = Mutex()
+    private val dataMutex = Mutex()
     val heartRateRequested: Boolean get() = heartRateWanted
 
     private class PendingQuery(val code: Int, val request: List<Int>, val reply: CompletableDeferred<ByteArray>)
     private val queryMutex = Mutex()
     @Volatile private var pendingQuery: PendingQuery? = null
+    @Volatile private var hideResponse = false
 
     init {
         val receiver = object : BroadcastReceiver() {
@@ -98,6 +107,14 @@ class WatchClient(private val context: Context, private val scope: CoroutineScop
         ContextCompat.registerReceiver(
             context, receiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        scope.launch {
+            links.enabled.collect {
+                val current = link
+                if (current != null && _state.value == LinkState.Connected) syncData(current)
+                if (!links.isOn(LinkItem.BATTERY)) _battery.value = null
+                if (!links.isOn(LinkItem.ACTIVITY)) _activity.value = null
+            }
+        }
     }
 
     fun connect(address: String) {
@@ -158,6 +175,7 @@ class WatchClient(private val context: Context, private val scope: CoroutineScop
                 _state.value = LinkState.Connected
                 log.event("Connesso")
                 syncHeartRate()
+                syncData(current) // le scelte possono essere cambiate durante la preparazione
                 failures = 0
                 reason = current.awaitClosed()
             } catch (e: GattException) {
@@ -183,27 +201,35 @@ class WatchClient(private val context: Context, private val scope: CoroutineScop
             readText(link, GattUuids.SOFTWARE),
             readText(link, GattUuids.FIRMWARE),
         )
-        readValues(link)
-        listOf(
-            GattUuids.BATTERY_SERVICE to GattUuids.BATTERY_LEVEL,
-            GattUuids.MOYOUNG_SERVICE to GattUuids.ACTIVITY,
-            GattUuids.MOYOUNG_SERVICE to GattUuids.RESPONSE,
-        ).forEach { (service, id) ->
-            val c = link.find(service, id)
-            if (c == null) {
-                log.event("${id.label} non presente")
-            } else if (c.has(BluetoothGattCharacteristic.PROPERTY_NOTIFY)) {
-                optional("notifiche ${id.label}") { link.subscribe(c, true) }
-            }
+        syncData(link)
+        subscribe(link, GattUuids.MOYOUNG_SERVICE, GattUuids.RESPONSE, true)
+    }
+
+    private suspend fun subscribe(link: GattLink, service: UUID, id: UUID, enabled: Boolean) {
+        val c = link.find(service, id)
+        if (c == null) {
+            log.event("${id.label} non presente")
+        } else if (c.has(BluetoothGattCharacteristic.PROPERTY_NOTIFY)) {
+            optional("notifiche ${id.label}") { link.subscribe(c, enabled) }
         }
     }
 
-    private suspend fun readValues(link: GattLink) {
-        link.find(GattUuids.BATTERY_SERVICE, GattUuids.BATTERY_LEVEL)?.let { c ->
-            optional("lettura batteria") { onBattery(link.read(c)) }
+    /** Legge e segue batteria e attività solo se sono selezionate in "Cosa collegare". */
+    private suspend fun syncData(link: GattLink) = dataMutex.withLock {
+        for ((item, service, id) in DATA) {
+            val wanted = links.isOn(item)
+            if (wanted == (item in link.activeData)) continue
+            if (wanted) readValue(link, item, service, id)
+            subscribe(link, service, id, wanted)
+            if (wanted) link.activeData += item else link.activeData -= item
         }
-        link.find(GattUuids.MOYOUNG_SERVICE, GattUuids.ACTIVITY)?.let { c ->
-            optional("lettura attività") { onActivity(link.read(c)) }
+    }
+
+    private suspend fun readValue(link: GattLink, item: LinkItem, service: UUID, id: UUID) {
+        val c = link.find(service, id) ?: return
+        optional("lettura ${id.label}") {
+            val data = link.read(c)
+            if (item == LinkItem.BATTERY) onBattery(data) else onActivity(data)
         }
     }
 
@@ -222,7 +248,9 @@ class WatchClient(private val context: Context, private val scope: CoroutineScop
 
     fun refresh() {
         val current = link ?: return
-        if (_state.value == LinkState.Connected) scope.launch { readValues(current) }
+        if (_state.value == LinkState.Connected) scope.launch {
+            for ((item, service, id) in DATA) if (links.isOn(item)) readValue(current, item, service, id)
+        }
     }
 
     /** Accende le notifiche del battito solo quando serve; vale anche dopo una riconnessione. */
@@ -248,9 +276,12 @@ class WatchClient(private val context: Context, private val scope: CoroutineScop
     }
 
     override suspend fun send(command: WatchCommand, payload: List<Int>): String? {
-        val current = link ?: return "Orologio non connesso."
+        val current = link
+        if (current == null || _state.value != LinkState.Connected) return "Orologio non connesso."
         return try {
-            log.packet("FEE2 inviato", current.send(command, payload))
+            val data = current.send(command, payload)
+            // La diagnostica si può condividere: il testo delle notifiche non deve finirci.
+            if (command == WatchCommand.SEND_MESSAGE) log.event("Notifica inviata (${data.size} byte)") else log.packet("FEE2 inviato", data)
             null
         } catch (e: GattException) {
             e.message
@@ -281,7 +312,9 @@ class WatchClient(private val context: Context, private val scope: CoroutineScop
     }
 
     private fun onResponse(data: ByteArray, packets: PacketAssembler) {
-        log.packet("FEE3", data)
+        // La risposta può ripetere il testo della notifica, anche nei frammenti successivi: non va nel log.
+        if (data.size >= 5 && data.u8(0) == 0xFE && data.u8(1) == 0xEA) hideResponse = data.u8(4) == WatchCommand.SEND_MESSAGE.code
+        if (!hideResponse) log.packet("FEE3", data)
         for (packet in packets.feed(data)) {
             _packets.tryEmit(packet)
             val query = pendingQuery ?: continue
@@ -301,15 +334,21 @@ class WatchClient(private val context: Context, private val scope: CoroutineScop
     }
 
     private fun onBattery(data: ByteArray) {
+        if (!links.isOn(LinkItem.BATTERY)) return
         BatteryParser.parse(data)?.let { _battery.value = it }
     }
 
     private fun onActivity(data: ByteArray) {
+        if (!links.isOn(LinkItem.ACTIVITY)) return
         log.packet("FEE1", data)
         ActivityParser.parse(data)?.let { _activity.value = TimedActivity(it, System.currentTimeMillis()) }
     }
 
     private companion object {
+        val DATA = listOf(
+            Triple(LinkItem.BATTERY, GattUuids.BATTERY_SERVICE, GattUuids.BATTERY_LEVEL),
+            Triple(LinkItem.ACTIVITY, GattUuids.MOYOUNG_SERVICE, GattUuids.ACTIVITY),
+        )
         const val DIRECT_ATTEMPTS = 4
         const val QUERY_TIMEOUT = 4_000L
     }

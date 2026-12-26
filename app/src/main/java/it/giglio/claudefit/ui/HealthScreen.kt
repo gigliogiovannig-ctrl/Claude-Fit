@@ -26,6 +26,7 @@ import it.giglio.claudefit.data.MeasureState
 import it.giglio.claudefit.domain.DaySummary
 import it.giglio.claudefit.domain.HealthChart
 import it.giglio.claudefit.domain.HealthKind
+import it.giglio.claudefit.domain.LinkItem
 import it.giglio.claudefit.domain.Measurement
 import it.giglio.claudefit.domain.Period
 import it.giglio.claudefit.domain.PeriodStats
@@ -43,13 +44,14 @@ fun HealthScreen(
     val state by model.client.state.collectAsStateWithLifecycle()
     val sync by model.historySync.collectAsStateWithLifecycle()
     val measure by model.measuring.collectAsStateWithLifecycle()
+    val links by model.links.collectAsStateWithLifecycle()
     val session by model.live.collectAsStateWithLifecycle()
     val today by model.today.collectAsStateWithLifecycle()
     val days by remember(kind) { model.healthDays(kind) }.collectAsStateWithLifecycle(null)
     val points by remember(kind, today) { model.healthDay(kind, today) }.collectAsStateWithLifecycle(null)
 
     HealthContent(
-        kind, state, sync, measure, session != null, today, days, points,
+        kind, links, state, sync, measure, session != null, today, days, points,
         onMeasure = { model.measure(kind) },
         onCancel = { model.cancelMeasure() },
         onRefresh = { model.refreshHistory() },
@@ -62,6 +64,7 @@ fun HealthScreen(
 @Composable
 fun HealthContent(
     kind: HealthKind,
+    links: Set<LinkItem>,
     state: LinkState,
     sync: HistorySync,
     measure: MeasureState?,
@@ -76,7 +79,7 @@ fun HealthContent(
     footer: @Composable ColumnScope.() -> Unit = {},
 ) {
     ScreenColumn(kind.label, modifier) {
-        MeasureSection(kind, state, sync, measure, sessionRunning, points?.lastOrNull(), onMeasure, onCancel)
+        MeasureSection(kind, LinkItem.measure(kind) in links, state, sync, measure, sessionRunning, points?.lastOrNull(), onMeasure, onCancel)
         Section {
             Text("Oggi", style = MaterialTheme.typography.titleMedium)
             val summary = days?.firstOrNull { it.date == today }
@@ -94,7 +97,7 @@ fun HealthContent(
                     "Claude Fit copia qui i dati a ogni collegamento.",
             )
         }
-        SyncSection(kind.label.lowercase(), sync.answered?.contains(kind), state, sync, onRefresh, busy = measure?.running == true)
+        SyncSection(kind.label.lowercase(), LinkItem.history(kind) in links, sync.answered[kind], state, sync, onRefresh, busy = measure?.running == true)
         footer()
     }
 }
@@ -102,6 +105,7 @@ fun HealthContent(
 @Composable
 private fun MeasureSection(
     kind: HealthKind,
+    allowed: Boolean,
     state: LinkState,
     sync: HistorySync,
     measure: MeasureState?,
@@ -132,6 +136,7 @@ private fun MeasureSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             val blocked = when {
+                !allowed -> "Disattivato in Orologio → Cosa collegare."
                 state != LinkState.Connected -> stateText(state)
                 sessionRunning -> "Sessione di battito in corso: terminala per misurare."
                 measure?.running == true -> "Misura di ${measure.kind.label.lowercase()} in corso."
@@ -210,6 +215,7 @@ private fun StatsRow(kind: HealthKind, stats: PeriodStats) {
 @Composable
 internal fun SyncSection(
     what: String,
+    enabled: Boolean,
     answered: Boolean?,
     state: LinkState,
     sync: HistorySync,
@@ -217,6 +223,10 @@ internal fun SyncSection(
     busy: Boolean,
 ) {
     val connected = state == LinkState.Connected
+    if (!enabled) {
+        Section { Text("Storico disattivato in Orologio → Cosa collegare. I dati già salvati restano qui.") }
+        return
+    }
     Section {
         when {
             sync.running -> {

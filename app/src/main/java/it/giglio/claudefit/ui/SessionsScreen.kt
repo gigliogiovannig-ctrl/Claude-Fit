@@ -38,6 +38,7 @@ import it.giglio.claudefit.data.SessionEntity
 import it.giglio.claudefit.domain.HealthKind
 import it.giglio.claudefit.domain.HeartSample
 import it.giglio.claudefit.domain.HeartStats
+import it.giglio.claudefit.domain.LinkItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -102,6 +103,8 @@ private fun SessionsScreen(model: MainViewModel, modifier: Modifier, onClose: ()
 private fun LiveSession(model: MainViewModel) {
     val state by model.client.state.collectAsStateWithLifecycle()
     val live by model.live.collectAsStateWithLifecycle()
+    val links by model.links.collectAsStateWithLifecycle()
+    val allowed = LinkItem.LIVE_HEART in links
     val connected = state == LinkState.Connected
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -109,8 +112,9 @@ private fun LiveSession(model: MainViewModel) {
         if (session == null) {
             Section {
                 Text("La misura è attiva solo durante la sessione, per risparmiare la batteria dell'orologio.")
-                Button(onClick = { model.startSession() }, enabled = connected) { Text("Avvia sessione") }
-                if (!connected) Text(stateText(state), style = MaterialTheme.typography.bodySmall)
+                Button(onClick = { model.startSession() }, enabled = connected && allowed) { Text("Avvia sessione") }
+                if (!allowed) Text("Disattivato in Orologio → Cosa collegare.", style = MaterialTheme.typography.bodySmall)
+                else if (!connected) Text(stateText(state), style = MaterialTheme.typography.bodySmall)
             }
         } else {
             var now by remember { mutableLongStateOf(System.currentTimeMillis()) }

@@ -90,9 +90,9 @@ private fun servicesText(services: List<ServiceInfo>) = services.joinToString("\
 }
 
 private fun historyText(sync: HistorySync) = sync.error
-    ?: sync.answered?.let { answered -> 
-        val answers = HealthKind.entries.map { it.label to (it in answered) } + ("Sonno" to (sync.sleepAnswered == true))
-        answers.joinToString { (label, ok) -> "$label ${if (ok) "sì" else "no"}" }
+    ?: sync.finishedAt?.let {
+        val answers = HealthKind.entries.map { it.label to sync.answered[it] } + ("Sonno" to sync.sleepAnswered)
+        answers.joinToString { (label, ok) -> "$label ${when (ok) { true -> "sì"; false -> "no"; null -> "non richiesto" }}" }
     }
     ?: "non ancora letto"
 

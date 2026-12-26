@@ -16,18 +16,21 @@ class HistoryReader(
     private val ask: suspend (WatchCommand, List<Int>) -> ByteArray?,
     private val save: suspend (List<Measurement>) -> Unit,
 ) {
-    /** @return i tipi di misura per cui l'orologio ha risposto. */
-    suspend fun read(clock: Clock = Clock.systemDefaultZone()): Set<HealthKind> {
+    /** Chiede solo le misure in [wanted]. @return quelle per cui l'orologio ha risposto. */
+    suspend fun read(
+        clock: Clock = Clock.systemDefaultZone(),
+        wanted: Set<HealthKind> = HealthKind.entries.toSet(),
+    ): Set<HealthKind> {
         val run = Run(clock)
         val answered = mutableSetOf<HealthKind>()
-        if (run.blocks(HealthKind.HEART_RATE, WatchCommand.HEART_RATE_SLOTS) or
-            run.records(HealthKind.HEART_RATE, WatchCommand.SINGLE_RECORDS, listOf(0x00), HistoryParser::records)
+        if (HealthKind.HEART_RATE in wanted && (run.blocks(HealthKind.HEART_RATE, WatchCommand.HEART_RATE_SLOTS) or
+            run.records(HealthKind.HEART_RATE, WatchCommand.SINGLE_RECORDS, listOf(0x00), HistoryParser::records))
         ) answered += HealthKind.HEART_RATE
-        if (run.blocks(HealthKind.OXYGEN, WatchCommand.OXYGEN_SLOTS) or
-            run.records(HealthKind.OXYGEN, WatchCommand.SINGLE_RECORDS, listOf(0x02), HistoryParser::records)
+        if (HealthKind.OXYGEN in wanted && (run.blocks(HealthKind.OXYGEN, WatchCommand.OXYGEN_SLOTS) or
+            run.records(HealthKind.OXYGEN, WatchCommand.SINGLE_RECORDS, listOf(0x02), HistoryParser::records))
         ) answered += HealthKind.OXYGEN
-        if (run.stressDays() or
-            run.records(HealthKind.STRESS, WatchCommand.STRESS, listOf(0x11, 0x02), HistoryParser::stressRecords)
+        if (HealthKind.STRESS in wanted && (run.stressDays() or
+            run.records(HealthKind.STRESS, WatchCommand.STRESS, listOf(0x11, 0x02), HistoryParser::stressRecords))
         ) answered += HealthKind.STRESS
         return answered
     }

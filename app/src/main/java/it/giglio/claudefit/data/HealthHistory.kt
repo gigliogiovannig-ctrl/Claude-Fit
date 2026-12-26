@@ -5,19 +5,22 @@ import it.giglio.claudefit.ble.GattException
 import it.giglio.claudefit.ble.LinkState
 import it.giglio.claudefit.ble.WatchClient
 import it.giglio.claudefit.domain.HealthKind
+import it.giglio.claudefit.domain.LinkItem
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 
-/** [answered] è null finché non è stata completata una lettura. */
+/** [answered]: per ogni misura richiesta, se l'orologio ha risposto. Quelle non richieste mancano (il sonno è null). */
 data class HistorySync(
     val running: Boolean = false,
     val finishedAt: Long? = null,
-    val answered: Set<HealthKind>? = null,
+    val answered: Map<HealthKind, Boolean> = emptyMap(),
     val sleepAnswered: Boolean? = null,
     val error: String? = null,
 )
@@ -30,6 +33,7 @@ class HealthHistory(
     private val client: WatchClient,
     private val dao: MeasurementDao,
     private val sleepDao: SleepDao,
+    private val links: LinkPrefs,
     private val scope: CoroutineScope,
 ) {
     private val mutex = Mutex()
@@ -47,20 +51,33 @@ class HealthHistory(
                 if (state == LinkState.Connected && !recent && !client.heartRateRequested) run()
             }
         }
+        scope.launch {
+            var previous = links.enabled.value
+            links.enabled.collectLatest { now ->
+                delay(1_500) // più voci accese di seguito: una sola lettura
+                val added = (now - previous).any { it in LinkItem.HISTORY }
+                previous = now
+                if (added && client.state.value == LinkState.Connected && !client.heartRateRequested) {
+                    scope.launch { run(wait = true) }
+                }
+            }
+        }
     }
 
     fun refresh() {
         scope.launch { run() }
     }
 
-    private suspend fun run() {
-        if (!mutex.tryLock()) return
+    private suspend fun run(wait: Boolean = false) {
+        if (wait) mutex.lock() else if (!mutex.tryLock()) return
         try {
             lastAttempt = SystemClock.elapsedRealtime()
             _sync.update { it.copy(running = true, error = null) }
-            val answered = reader.read()
-            val sleepAnswered = sleepReader.read()
-            val names = answered.map { it.name } + if (sleepAnswered) listOf("SLEEP") else emptyList()
+            val wanted = HealthKind.entries.filter { links.isOn(LinkItem.history(it)) }.toSet()
+            val replies = reader.read(wanted = wanted)
+            val answered = wanted.associateWith { it in replies }
+            val sleepAnswered = if (links.isOn(LinkItem.SLEEP)) sleepReader.read() else null
+            val names = replies.map { it.name } + if (sleepAnswered == true) listOf("SLEEP") else emptyList()
             client.log.event("Storico letto: ${names.joinToString().ifEmpty { "nessuna risposta" }}")
             _sync.value = HistorySync(finishedAt = System.currentTimeMillis(), answered = answered, sleepAnswered = sleepAnswered)
         } catch (e: GattException) {

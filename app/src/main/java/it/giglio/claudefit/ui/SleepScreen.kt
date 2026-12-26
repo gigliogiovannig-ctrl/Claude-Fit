@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.giglio.claudefit.ble.LinkState
 import it.giglio.claudefit.data.HistorySync
+import it.giglio.claudefit.domain.LinkItem
 import it.giglio.claudefit.domain.Period
 import it.giglio.claudefit.domain.SleepNight
 import it.giglio.claudefit.domain.SleepPhase
@@ -53,6 +54,7 @@ private const val RECENT_NIGHTS = 3
 fun SleepScreen(model: MainViewModel, modifier: Modifier = Modifier) {
     val state by model.client.state.collectAsStateWithLifecycle()
     val sync by model.historySync.collectAsStateWithLifecycle()
+    val links by model.links.collectAsStateWithLifecycle()
     val measure by model.measuring.collectAsStateWithLifecycle()
     val nights by model.nights.collectAsStateWithLifecycle()
     val today by model.today.collectAsStateWithLifecycle()
@@ -60,7 +62,7 @@ fun SleepScreen(model: MainViewModel, modifier: Modifier = Modifier) {
     var all by rememberSaveable { mutableStateOf(false) }
 
     SleepContent(
-        state, sync, measure?.running == true, today, nights, selected?.let(LocalDate::ofEpochDay), all,
+        LinkItem.SLEEP in links, state, sync, measure?.running == true, today, nights, selected?.let(LocalDate::ofEpochDay), all,
         onRefresh = { model.refreshHistory() },
         onNight = { date -> selected = date.toEpochDay().takeIf { it != selected } },
         onAll = { all = !all },
@@ -71,6 +73,7 @@ fun SleepScreen(model: MainViewModel, modifier: Modifier = Modifier) {
 /** Le notti, con i dettagli solo per quella scelta; sotto, le ore dormite nella settimana e nel mese. */
 @Composable
 fun SleepContent(
+    enabled: Boolean,
     state: LinkState,
     sync: HistorySync,
     measuring: Boolean,
@@ -119,7 +122,7 @@ fun SleepContent(
             TextButton(onClick = onAll) { Text(if (all) "Mostra solo le ultime" else "Mostra tutte le notti") }
         }
         if (nights != null) items(Period.entries, key = { it.name }) { SleepPeriod(it, today, nights) }
-        item { SyncSection("sonno", sync.sleepAnswered, state, sync, onRefresh, busy = measuring) }
+        item { SyncSection("sonno", enabled, sync.sleepAnswered, state, sync, onRefresh, busy = measuring) }
     }
 }
 

@@ -8,17 +8,19 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import it.giglio.claudefit.ClaudeFitApp
 import it.giglio.claudefit.ble.BlePermissions
-import it.giglio.claudefit.ble.LinkState
 import it.giglio.claudefit.data.SessionEntity
 import it.giglio.claudefit.data.toNights
 import it.giglio.claudefit.domain.DaySummary
 import it.giglio.claudefit.domain.HealthKind
 import it.giglio.claudefit.domain.HeartSample
+import it.giglio.claudefit.domain.LinkGroup
+import it.giglio.claudefit.domain.LinkItem
 import it.giglio.claudefit.domain.Measurement
 import it.giglio.claudefit.domain.SessionCsv
 import it.giglio.claudefit.domain.SleepNight
 import it.giglio.claudefit.protocol.WatchCommand
 import it.giglio.claudefit.service.HeartRateService
+import it.giglio.claudefit.service.WatchNotificationService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -42,6 +44,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val live = app.recorder.live
     val update = app.updater.state
     val historySync = app.history.sync
+    val links = app.links.enabled
+    val audio = app.audio.state
     val measuring = app.measurer.state
     val sessions: StateFlow<List<SessionEntity>?> =
         app.dao.observeFinished().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -62,15 +66,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val permissions: StateFlow<Boolean> = _permissions.asStateFlow()
     private val _hasDevice = MutableStateFlow(app.prefs.address != null)
     val hasDevice: StateFlow<Boolean> = _hasDevice.asStateFlow()
+    private val _notificationAccess = MutableStateFlow(WatchNotificationService.isAllowed(app))
+    val notificationAccess: StateFlow<Boolean> = _notificationAccess.asStateFlow()
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
     /** Chiamato quando l'app torna in primo piano o cambiano i permessi. */
     fun onResume() {
         _permissions.value = BlePermissions.granted(app)
-        val address = app.prefs.address ?: return
-        val state = client.state.value
-        if (_permissions.value && (state is LinkState.Idle || state is LinkState.Failed)) client.connect(address)
+        _notificationAccess.value = WatchNotificationService.isAllowed(app)
+        app.connectIfNeeded()
+        app.audio.check()
+    }
+
+    fun setLink(item: LinkItem, on: Boolean) {
+        if (item == LinkItem.LIVE_HEART && !on && live.value != null) {
+            _message.value = "Termina prima la sessione in corso."
+            return
+        }
+        // Un'altra lettura o uno spegnimento a metà rovinerebbero la misura.
+        if (item.group == LinkGroup.MEASURES && measureBlocks()) return
+        app.links.set(item, on)
     }
 
     fun choose(address: String) {
@@ -78,6 +94,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         app.prefs.address = address
         _hasDevice.value = true
         client.connect(address)
+        app.audio.check()
     }
 
     fun forget() {

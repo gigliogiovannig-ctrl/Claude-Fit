@@ -7,8 +7,8 @@ package it.giglio.claudefit.protocol
  * [enabled] va messo a true solo quando OGNI byte del pacchetto è verificato su una fonte
  * o su una cattura del traffico dell'app ufficiale. Fonti nel README.
  *
- * I comandi attivi leggono lo storico o avviano e fermano una misura (MEASURE_*), che parte
- * solo quando l'utente preme "Misura ora". Nessuno cambia impostazioni.
+ * I comandi attivi leggono lo storico, mostrano una notifica, oppure avviano e fermano una misura (MEASURE_*),
+ * che parte solo quando l'utente preme "Misura ora". Nessuno cambia impostazioni.
  */
 enum class WatchCommand(
     val code: Int,
@@ -47,6 +47,13 @@ enum class WatchCommand(
 
     /** Misura dello stress: gruppo 0x01, sottocomando 0x00, 0x00 = avvia. Risponde nel gruppo 0x11. */
     MEASURE_STRESS(0xB9, enabled = true, payloads = listOf(listOf(0x01, 0x00, 0x00))),
+
+    /** Mostra una notifica o una chiamata. Il testo è libero, quindi vale la forma controllata da [WatchMessage]. */
+    SEND_MESSAGE(0x41, enabled = true, payloads = emptyList()) {
+        override fun accepts(payload: List<Int>) = WatchMessage.isValid(payload)
+    };
+
+    open fun accepts(payload: List<Int>): Boolean = payload in payloads
 }
 
 object CommandGuard {
@@ -65,7 +72,7 @@ object CommandGuard {
     /** @throws IllegalStateException se il comando non è verificato o il payload non è in elenco. */
     fun encode(command: WatchCommand, payload: List<Int> = emptyList(), extended: Boolean = true): ByteArray {
         check(command.enabled) { "Comando ${command.name} non verificato: invio bloccato" }
-        check(payload in command.payloads) { "Payload non previsto per ${command.name}: invio bloccato" }
+        check(command.accepts(payload)) { "Payload non previsto per ${command.name}: invio bloccato" }
         return frame(command.code, payload, extended)
     }
 
@@ -74,10 +81,13 @@ object CommandGuard {
         characteristic: Int,
         data: ByteArray,
         commands: List<WatchCommand> = WatchCommand.entries,
-    ): Boolean = characteristic == WRITABLE_CHARACTERISTIC && commands.any { command ->
-        command.enabled && command.payloads.any { payload ->
-            frame(command.code, payload, extended = true).contentEquals(data) ||
-                frame(command.code, payload, extended = false).contentEquals(data)
+    ): Boolean {
+        if (characteristic != WRITABLE_CHARACTERISTIC || data.size < 5) return false
+        val payload = (5 until data.size).map { data.u8(it) }
+        return commands.any { command ->
+            command.enabled && command.code == data.u8(4) && command.accepts(payload) &&
+                (frame(command.code, payload, extended = true).contentEquals(data) ||
+                    frame(command.code, payload, extended = false).contentEquals(data))
         }
     }
 }
