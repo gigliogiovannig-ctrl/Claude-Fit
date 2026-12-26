@@ -108,6 +108,7 @@ class HistoryReaderTest {
                 WatchCommand.OXYGEN_SLOTS -> bytes(p[0], if (p[0] == 0) 98 else 0)
                 WatchCommand.SINGLE_RECORDS -> bytes(p[0], 0, if (p[0] == 2) 96 else 71) + stamp(today.atTime(11, 30))
                 WatchCommand.STRESS -> if (p[1] == 3) bytes(0x11, 3, p[2], 0, 40) else bytes(0x11, 2, 0, 57) + stamp(today.atTime(9, 15))
+                WatchCommand.WEEK -> null
                 else -> error("mai richiesto")
             }
         }
@@ -132,9 +133,35 @@ class HistoryReaderTest {
         assertTrue(saved.all { Instant.ofEpochMilli(it.timeMillis).atZone(zone).toLocalDate() == it.date })
     }
 
+    @Test fun `il battito dei 7 giorni completa quello di oggi e ieri`() {
+        val answered = read { command, p ->
+            when (command) {
+                WatchCommand.HEART_RATE_SLOTS -> bytes(p[0], 70)
+                WatchCommand.WEEK -> bytes(2, p[1], p[2], 80 + p[1])
+                else -> null
+            }
+        }
+        assertEquals(setOf(HealthKind.HEART_RATE), answered)
+        assertEquals((0..6).map { today.minusDays(it.toLong()) }.toSet(), saved.map { it.date }.toSet())
+        assertEquals((2..6).toList(), asked.filter { it.first == WatchCommand.WEEK }.map { it.second[1] }.distinct())
+        assertEquals(setOf(86), saved.filter { it.date == today.minusDays(6) }.map { it.value }.toSet())
+    }
+
+    @Test fun `se 35 non ha dati il battito arriva tutto da B6`() {
+        read { command, p ->
+            when (command) {
+                WatchCommand.HEART_RATE_SLOTS -> bytes(p[0]) + ByteArray(72)
+                WatchCommand.WEEK -> bytes(2, p[1], p[2], 0, 75)
+                else -> null
+            }
+        }
+        assertTrue(saved.any { it.date == today && it.value == 75 })
+        assertEquals(7, saved.map { it.date }.distinct().size)
+    }
+
     @Test fun `un orologio muto viene interrogato una volta per tipo`() {
         assertEquals(emptySet<HealthKind>(), read { _, _ -> null })
-        assertEquals(6, asked.size)
+        assertEquals(7, asked.size)
         assertTrue(saved.isEmpty())
     }
 

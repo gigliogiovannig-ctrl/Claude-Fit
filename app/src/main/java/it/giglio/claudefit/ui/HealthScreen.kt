@@ -94,7 +94,7 @@ fun HealthContent(
         if (days?.isEmpty() == true) {
             Text(
                 "Per riempire lo storico da solo, attiva la misura automatica sull'orologio o nell'app ufficiale: " +
-                    "Claude Fit copia qui i dati a ogni collegamento.",
+                    "Claude Fit copia qui i dati da solo.",
             )
         }
         SyncSection(kind.label.lowercase(), LinkItem.history(kind) in links, sync.answered[kind], state, sync, onRefresh, busy = measure?.running == true)

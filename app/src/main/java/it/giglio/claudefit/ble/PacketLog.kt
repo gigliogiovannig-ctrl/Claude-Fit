@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.update
 data class LogEntry(val id: Long, val timeMillis: Long, val source: String, val text: String)
 
 /** Ultimi pacchetti grezzi ed eventi, solo in memoria. Non registra indirizzi o numeri di serie. */
-class PacketLog(private val capacity: Int = 500) {
+class PacketLog(private val capacity: Int = 1_000) {
     private val _entries = MutableStateFlow<List<LogEntry>>(emptyList())
     val entries: StateFlow<List<LogEntry>> = _entries.asStateFlow()
 

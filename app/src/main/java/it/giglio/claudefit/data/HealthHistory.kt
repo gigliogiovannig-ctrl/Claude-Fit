@@ -26,8 +26,8 @@ data class HistorySync(
 )
 
 /**
- * Copia sul telefono lo storico dell'orologio, che conserva solo gli ultimi due giorni e tre notti.
- * Parte da sola a ogni collegamento, al massimo ogni [AUTO_INTERVAL].
+ * Copia sul telefono lo storico dell'orologio, che conserva solo pochi giorni.
+ * Parte da sola a ogni collegamento, al massimo ogni [AUTO_INTERVAL], e poi ogni [REPEAT_INTERVAL] finché resta collegato.
  */
 class HealthHistory(
     private val client: WatchClient,
@@ -35,20 +35,25 @@ class HealthHistory(
     private val sleepDao: SleepDao,
     private val links: LinkPrefs,
     private val scope: CoroutineScope,
+    private val measuring: () -> Boolean,
 ) {
     private val mutex = Mutex()
     private val reader = HistoryReader(client::query) { values -> dao.save(values.map(MeasurementEntity::of)) }
     private val sleepReader = SleepReader(client::query) { night, records -> sleepDao.replace(night, records) }
-    private var lastAttempt: Long? = null
+    @Volatile private var lastAttempt: Long? = null
     private val _sync = MutableStateFlow(HistorySync())
     val sync: StateFlow<HistorySync> = _sync.asStateFlow()
 
     init {
         scope.launch {
-            client.state.collect { state ->
-                // Conta il tentativo, non il successo: un errore ripetuto non deve causare un ciclo di letture.
-                val recent = lastAttempt?.let { SystemClock.elapsedRealtime() - it < AUTO_INTERVAL } ?: false
-                if (state == LinkState.Connected && !recent && !client.heartRateRequested) run()
+            // Il collegamento può durare giorni: senza ripetere la lettura, la notte appena passata non arriverebbe.
+            client.state.collectLatest { state ->
+                if (state != LinkState.Connected) return@collectLatest
+                refreshIfOld()
+                while (true) {
+                    delay(CHECK_INTERVAL)
+                    refreshIfOld(REPEAT_INTERVAL)
+                }
             }
         }
         scope.launch {
@@ -62,6 +67,12 @@ class HealthHistory(
                 }
             }
         }
+    }
+
+    /** Legge solo se l'ultimo tentativo è lontano e il sensore è libero. Conta il tentativo, non il successo: un errore non deve ripetersi di continuo. */
+    fun refreshIfOld(age: Long = AUTO_INTERVAL) {
+        val recent = lastAttempt?.let { SystemClock.elapsedRealtime() - it < age } ?: false
+        if (client.state.value == LinkState.Connected && !recent && !client.heartRateRequested && !measuring()) refresh()
     }
 
     fun refresh() {
@@ -90,5 +101,7 @@ class HealthHistory(
 
     private companion object {
         const val AUTO_INTERVAL = 10 * 60_000L
+        const val REPEAT_INTERVAL = 60 * 60_000L
+        const val CHECK_INTERVAL = 5 * 60_000L
     }
 }

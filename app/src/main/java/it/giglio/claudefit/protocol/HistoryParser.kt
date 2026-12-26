@@ -24,6 +24,13 @@ object HistoryParser {
         return (1 until payload.size).map { SlotValue(index / 4, start + (it - 1) * 5, payload.u8(it)) }
     }
 
+    /** 0xB6 02: sottocomando, giorni fa, blocco di 6 ore, poi un byte ogni 5 minuti. */
+    fun weekBlock(payload: ByteArray): List<SlotValue>? {
+        if (payload.size !in 3..(3 + SLOTS_PER_BLOCK) || payload.u8(1) > 6 || payload.u8(2) > 3) return null
+        val start = payload.u8(2) * SLOTS_PER_BLOCK * 5
+        return (3 until payload.size).map { SlotValue(payload.u8(1), start + (it - 3) * 5, payload.u8(it)) }
+    }
+
     /** 0xB9 11 03: giorni fa, poi un byte ogni 30 minuti da mezzanotte. */
     fun stressDay(payload: ByteArray): List<SlotValue>? {
         if (payload.size !in 3..(3 + 48) || payload.u8(2) > 1) return null

@@ -70,8 +70,9 @@ class CommandGuardTest {
     /** Se cambia, ogni byte nuovo va verificato su una fonte: vedi README. */
     @Test fun `i payload fissi della allowlist sono solo letture dello storico e misure a richiesta`() = assertEquals(
         (0..7).map { "35 0$it" } + (0..7).map { "3C 0$it" } +
-            listOf("AB 00", "AB 02", "B9 11 02", "B9 11 03 00", "B9 11 03 01", "32", "33 03", "33 04",
-                "6D 00", "6D FF", "6B 00", "6B FF", "B9 01 00 00"),
+            listOf("AB 00", "AB 02", "B9 11 02", "B9 11 03 00", "B9 11 03 01", "32", "33 03", "33 04") +
+            (0..6).map { "B6 01 0$it" } + (0..6).flatMap { d -> (0..3).map { "B6 02 0$d 0$it" } } +
+            listOf("6D 00", "6D FF", "6B 00", "6B FF", "B9 01 00 00"),
         WatchCommand.entries.filter { it.enabled }
             .flatMap { c -> c.payloads.map { p -> CommandGuard.frame(c.code, p).drop(4).toByteArray().toHex() } },
     )
@@ -93,6 +94,8 @@ class CommandGuardTest {
             WatchCommand.SINGLE_RECORDS to listOf(1),
             WatchCommand.SLEEP_PAST to listOf(1),
             WatchCommand.SLEEP_LATEST to listOf(0),
+            WatchCommand.WEEK to listOf(0, 1),
+            WatchCommand.WEEK to listOf(1, 7),
         )) {
             assertThrows(IllegalStateException::class.java) { CommandGuard.encode(command, payload) }
             for (extended in listOf(true, false))

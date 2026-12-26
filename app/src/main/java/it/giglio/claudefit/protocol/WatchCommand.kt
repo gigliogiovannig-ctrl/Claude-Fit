@@ -39,6 +39,13 @@ enum class WatchCommand(
     /** Notti precedenti: 3 la scorsa, 4 quella prima. Con 1 e 2 lo stesso comando dà i passi: non serve. */
     SLEEP_PAST(0x33, enabled = true, payloads = listOf(listOf(3), listOf(4))),
 
+    /**
+     * Archivio di 7 giorni dei modelli recenti, con 0 = oggi: `01 giorno` sonno, `02 giorno blocco` battito
+     * ogni 5 minuti in blocchi di 6 ore. Con 0x00 darebbe i passi: non serve.
+     */
+    WEEK(0xB6, enabled = true, payloads = (0..6).map { listOf(0x01, it) } +
+        (0..6).flatMap { day -> (0..3).map { listOf(0x02, day, it) } }),
+
     /** Misura del battito: 0x00 avvia, 0xFF ferma. Il primo payload di ogni MEASURE_* è l'avvio. */
     MEASURE_HEART_RATE(0x6D, enabled = true, payloads = listOf(listOf(0x00), listOf(0xFF))),
 

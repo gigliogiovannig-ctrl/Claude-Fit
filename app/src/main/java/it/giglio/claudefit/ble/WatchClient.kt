@@ -193,6 +193,8 @@ class WatchClient(
 
     private suspend fun prepare(link: GattLink) {
         link.discoverServices()
+        // Come l'app ufficiale: senza, le risposte lunghe dello storico arrivano spezzate in blocchi da 20 byte.
+        optional("MTU") { log.event("MTU: ${link.requestMtu() ?: "nessuna risposta"}") }
         _services.value = link.services.map { s ->
             ServiceInfo(s.uuid.label, s.characteristics.map { CharacteristicInfo(it.uuid.label, it.propertyNames()) })
         }
@@ -305,7 +307,9 @@ class WatchClient(
         pendingQuery = query
         try {
             log.packet("FEE2 inviato", current.send(command, payload))
-            withTimeoutOrNull(QUERY_TIMEOUT) { query.reply.await() }
+            withTimeoutOrNull(QUERY_TIMEOUT) { query.reply.await() }.also {
+                if (it == null) log.event("Nessuna risposta a %02X %s".format(command.code, payload.joinToString(" ") { b -> "%02X".format(b) }).trim())
+            }
         } finally {
             pendingQuery = null
         }
