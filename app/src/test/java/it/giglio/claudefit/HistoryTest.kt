@@ -141,13 +141,13 @@ class HistoryReaderTest {
         val answered = read { command, p ->
             when (command) {
                 WatchCommand.HEART_RATE_SLOTS -> bytes(p[0], 70)
-                WatchCommand.WEEK -> bytes(2, p[1], p[2], 80 + p[1])
+                WatchCommand.WEEK -> if (p[0] == 2) bytes(2, p[1], p[2], 80 + p[1]) else null
                 else -> null
             }
         }
         assertEquals(setOf(HealthKind.HEART_RATE), answered.keys)
         assertEquals((0..6).map { today.minusDays(it.toLong()) }.toSet(), saved.map { it.date }.toSet())
-        assertEquals((2..6).toList(), asked.filter { it.first == WatchCommand.WEEK }.map { it.second[1] }.distinct())
+        assertEquals((2..6).toList(), asked.filter { it.first == WatchCommand.WEEK && it.second[0] == 2 }.map { it.second[1] }.distinct())
         assertEquals(setOf(86), saved.filter { it.date == today.minusDays(6) }.map { it.value }.toSet())
     }
 
@@ -155,12 +155,36 @@ class HistoryReaderTest {
         read { command, p ->
             when (command) {
                 WatchCommand.HEART_RATE_SLOTS -> bytes(p[0]) + ByteArray(72)
-                WatchCommand.WEEK -> bytes(2, p[1], p[2], 0, 75)
+                WatchCommand.WEEK -> if (p[0] == 2) bytes(2, p[1], p[2], 0, 75) else null
                 else -> null
             }
         }
         assertTrue(saved.any { it.date == today && it.value == 75 })
         assertEquals(7, saved.map { it.date }.distinct().size)
+    }
+
+    @Test fun `sui modelli recenti la saturazione arriva da B6 07`() {
+        val report = read { command, p ->
+            if (command == WatchCommand.WEEK && p[0] == 7) bytes(7, p[1], *IntArray(48) { if (it == 3) 97 else 0 }) else null
+        }.getValue(HealthKind.OXYGEN)
+        assertEquals(HistoryReport(answered = true, values = 7, automatic = null), report)
+        assertEquals((0..6L).map { today.minusDays(it).atTime(1, 30) },
+            saved.map { Instant.ofEpochMilli(it.timeMillis).atZone(zone).toLocalDateTime() })
+        assertTrue(asked.none { it.first == WatchCommand.OXYGEN_SLOTS || it.first == WatchCommand.OXYGEN_MINUTES })
+    }
+
+    @Test fun `una risposta di lunghezza ignota viene segnalata e non salvata`() {
+        val report = read { command, p ->
+            if (command == WatchCommand.WEEK && p[0] == 7) bytes(7, p[1], *IntArray(50) { 97 }) else null
+        }.getValue(HealthKind.OXYGEN)
+        assertTrue(report.unreadable && saved.isEmpty())
+        assertTrue("formato" in automaticText(report))
+    }
+
+    @Test fun `ultime misure di saturazione dalla cattura del P5`() {
+        val records = HistoryParser.records(bytes(0x02, 0x06, 0x63, 0x88, 0x0B, 0x2E, 0x6B, 0x60, 0x81, 0xB7, 0x30, 0x6B))!!
+        assertEquals(RecordValue(LocalDateTime.of(2026, 12, 25, 14, 22, 0), 99), records[0])
+        assertEquals(96, records[1].value)
     }
 
     @Test fun `misura automatica della saturazione spenta`() {
@@ -187,7 +211,7 @@ class HistoryReaderTest {
 
     @Test fun `un orologio muto viene interrogato una volta per tipo`() {
         assertTrue(read { _, _ -> null }.isEmpty())
-        assertEquals(10, asked.size)
+        assertEquals(12, asked.size)
         assertTrue(saved.isEmpty())
     }
 

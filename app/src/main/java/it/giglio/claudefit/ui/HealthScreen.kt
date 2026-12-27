@@ -251,6 +251,7 @@ internal fun SyncSection(
 /** Spiega perché i valori automatici ci sono o mancano. */
 internal fun automaticText(report: HistoryReport): String = when {
     report.values > 0 -> "Valori automatici letti: ${report.values}."
+    report.unreadable -> "L'orologio ha risposto in un formato che l'app non conosce: invia la Diagnostica per farlo aggiungere."
     report.automatic == false ->
         "Sull'orologio la misura automatica è spenta: ci sono solo le misure singole. Attivala dall'orologio o dall'app ufficiale."
     report.automatic == true && report.answered -> "Misura automatica attiva, ma l'orologio non ha ancora valori salvati."

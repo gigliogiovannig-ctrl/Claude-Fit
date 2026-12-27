@@ -4,7 +4,7 @@ App Android personale che legge via Bluetooth LE i dati dello smartwatch **P5** 
 
 > Non è un dispositivo medico: i valori sono indicativi.
 
-## Funzioni (v1.7.0)
+## Funzioni (v1.7.1)
 
 - Ricerca del "P5", anche tra i dispositivi associati; l'app ricorda quello scelto e si riconnette da sola.
 - **Cosa collegare** (scheda Orologio): un interruttore per ogni misura, per ogni tipo di notifica e per l'audio (vedi sotto).
@@ -69,8 +69,10 @@ Letture dello storico (comando e payload, inviati su FEE2):
 | Sonno, notti precedenti | `33 03` la scorsa, `33 04` quella prima | come sopra | [2], [6], [8] |
 | Sonno, 7 notti (modelli recenti) | `B6 01 g`, g = 0-6 giorni fa | 2 byte LE per fase: tipo nei bit 0-3, ora 4-9, minuto 10-15 | [5] |
 | Battito, 7 giorni (modelli recenti) | `B6 02 g n`, n = 0-3 | 72 byte, uno ogni 5 minuti | [5] |
+| Saturazione, 7 giorni (modelli recenti) | `B6 07 g`, g = 0-6 giorni fa | 48 valori, uno ogni 30 minuti | [7] |
+| Saturazione di oggi (modelli recenti) | `B6 0A 00`, solo se `B6 07` non dà valori | 48 o 288 valori | [7] |
 
-`B6` è documentato da una sola fonte, che lo prova solo con dati costruiti: è una lettura e, se l'orologio non risponde, l'app prosegue con le altre. Dopo il collegamento l'app chiede un MTU di 512 byte [5], [8].
+`B6 01` e `B6 02` sono confermati da una cattura del P5 (firmware MOY-XGA2-2.0.4), che invece non risponde a `35`, `3C` e `3E`. Per `B6 07` e `B6 0A` la documentazione [7] dà sottocomando, giorni, intervallo e numero di valori, ma non i byte: la posizione del giorno e dei valori è dedotta da `B6 01` e `B6 02`, e una risposta di altra lunghezza viene scartata e segnalata. Sono letture: se l'orologio non risponde, l'app prosegue con le altre. Dopo il collegamento l'app chiede un MTU di 512 byte [5], [8].
 
 Notifiche (comando `0x41`, su FEE2):
 
@@ -105,7 +107,7 @@ Fonti:
 
 5. [Vestcodes/blerivo](https://github.com/Vestcodes/blerivo) (Apache-2.0): storico, intestazioni, orario
 6. [jphein/moyoung-watch](https://github.com/jphein/moyoung-watch) (AGPL): battito ogni 5 minuti e misure a richiesta
-7. [SDK Android di MO YOUNG](https://github.com/moyoung-dev/watch-sdk-android): `0x3C` e durata dello storico
+7. [SDK Android di MO YOUNG](https://github.com/moyoung-dev/watch-sdk-android): `0x3C`, `B6 07`, `B6 0A` e durata dello storico ([guida](https://moyoung-dev.github.io/watch-sdk-android/))
 8. Gadgetbridge, `FetchDataOperation.java`, `MoyoungConstants.java` e `MoyoungDeviceSupport.java`, letti da un [fork su GitHub](https://github.com/pschmitt/Gadgetbridge): sonno, cambio di notte e misure a richiesta
 9. Gadgetbridge, `MoyoungDeviceSupport.java` e `MoyoungPacketOut.java`, dallo stesso fork: notifiche e chiamate
 10. AOSP, [`BluetoothA2dp`](https://android.googlesource.com/platform/packages/modules/Bluetooth/+/refs/heads/main/framework/java/android/bluetooth/BluetoothA2dp.java) e `BluetoothHeadset`: `disconnect` richiede solo `BLUETOOTH_CONNECT` ed è consentito alle app nelle liste non-SDK di Android 14, 15 e 16
