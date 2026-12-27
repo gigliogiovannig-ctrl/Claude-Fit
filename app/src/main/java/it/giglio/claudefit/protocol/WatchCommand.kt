@@ -50,10 +50,12 @@ enum class WatchCommand(
 
     /**
      * Archivio di 7 giorni dei modelli recenti, con 0 = oggi: `01 giorno` sonno, `02 giorno blocco` battito
-     * ogni 5 minuti in blocchi di 6 ore. Con 0x00 darebbe i passi: non serve.
+     * ogni 5 minuti in blocchi di 6 ore, `07 giorno` saturazione ogni 30 minuti, `0A 0` saturazione di tutto oggi.
+     * Con 0x00 darebbe i passi: non serve.
      */
     WEEK(0xB6, enabled = true, payloads = (0..6).map { listOf(0x01, it) } +
-        (0..6).flatMap { day -> (0..3).map { listOf(0x02, day, it) } }),
+        (0..6).flatMap { day -> (0..3).map { listOf(0x02, day, it) } } +
+        (0..6).map { listOf(0x07, it) } + listOf(listOf(0x0A, 0))),
 
     /** Misura del battito: 0x00 avvia, 0xFF ferma. Il primo payload di ogni MEASURE_* è l'avvio. */
     MEASURE_HEART_RATE(0x6D, enabled = true, payloads = listOf(listOf(0x00), listOf(0xFF))),

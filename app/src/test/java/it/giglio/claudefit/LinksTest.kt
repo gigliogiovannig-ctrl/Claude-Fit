@@ -91,6 +91,7 @@ class LinkRulesTest {
         HistoryReader({ c, p -> asked += c to p; null }, {}).read(wanted = setOf(HealthKind.OXYGEN))
         assertEquals(
             listOf(
+                WatchCommand.WEEK to listOf(0x07, 0), WatchCommand.WEEK to listOf(0x0A, 0),
                 WatchCommand.OXYGEN_SLOTS to listOf(0), WatchCommand.OXYGEN_MINUTES to listOf(0),
                 WatchCommand.SINGLE_RECORDS to listOf(2), WatchCommand.OXYGEN_TIMING to emptyList(),
             ),

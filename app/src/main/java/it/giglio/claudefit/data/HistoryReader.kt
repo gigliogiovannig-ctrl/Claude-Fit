@@ -13,11 +13,11 @@ import java.time.LocalTime
 
 /**
  * Esito della lettura dei valori automatici di una misura. [answered]: l'orologio ha risposto; [values]: quanti ne ha dati;
- * [automatic]: se la misura automatica è attiva sull'orologio, null se non lo dice.
+ * [automatic]: se la misura automatica è attiva sull'orologio, null se non lo dice; [unreadable]: ha risposto in un formato ignoto.
  */
-data class HistoryReport(val answered: Boolean, val values: Int, val automatic: Boolean?)
+data class HistoryReport(val answered: Boolean, val values: Int, val automatic: Boolean?, val unreadable: Boolean = false)
 
-/** Legge dall'orologio le misure salvate: oggi e ieri, più il battito dei 7 giorni sui modelli che lo conservano. [ask] restituisce null se l'orologio non risponde. */
+/** Legge dall'orologio le misure salvate: oggi e ieri, più battito e saturazione dei 7 giorni sui modelli che lo conservano. [ask] restituisce null se l'orologio non risponde. */
 class HistoryReader(
     private val ask: suspend (WatchCommand, List<Int>) -> ByteArray?,
     private val save: suspend (List<Measurement>) -> Unit,
@@ -47,13 +47,16 @@ class HistoryReader(
                 HealthKind.OXYGEN -> ask(WatchCommand.OXYGEN_TIMING, emptyList())?.let(HistoryParser::timing)
                 HealthKind.STRESS -> null // nessuna fonte documenta come chiederlo
             }
-            if (slots || singles || automatic != null) reports[kind] = HistoryReport(slots, values, automatic)
+            if (slots || singles || automatic != null || run.unreadable)
+                reports[kind] = HistoryReport(slots, values, automatic, run.unreadable)
         }
         return reports
     }
 
     private inner class Run(private val clock: Clock) {
         var stored = 0
+            private set
+        var unreadable = false
             private set
 
         /** Lo stesso battito può stare in 0x35 (due giorni), in 0xB6 (sette) o in entrambi, secondo il modello. */
@@ -68,15 +71,19 @@ class HistoryReader(
             return recent || week
         }
 
-        /** Se i blocchi da 5 minuti sono vuoti, prova l'archivio minuto per minuto. */
+        /** L'archivio dei modelli recenti; se non dà valori, i blocchi da 5 minuti e poi l'archivio minuto per minuto. */
         suspend fun oxygenDays(): Boolean {
+            val week = slots(HealthKind.OXYGEN, WatchCommand.WEEK, (0..6).map { listOf(0x07, it) }, HistoryParser::oxygenDay)
+            if (stored > 0) return true
+            val today = slots(HealthKind.OXYGEN, WatchCommand.WEEK, listOf(listOf(0x0A, 0)), HistoryParser::oxygenDay)
+            if (stored > 0) return true
             val blocks = blocks(HealthKind.OXYGEN, WatchCommand.OXYGEN_SLOTS)
             if (stored > 0) return true
             val minutes = slots(HealthKind.OXYGEN, WatchCommand.OXYGEN_MINUTES, WatchCommand.OXYGEN_MINUTES.payloads) {
                 val now = LocalTime.now(clock)
                 HistoryParser.minuteRing(it, now.hour * 60 + now.minute)
             }
-            return blocks || minutes
+            return week || today || blocks || minutes
         }
 
         suspend fun blocks(kind: HealthKind, command: WatchCommand) =
@@ -95,7 +102,12 @@ class HistoryReader(
             var answered = false
             for (payload in payloads) {
                 val today = LocalDate.now(clock)
-                val values = ask(command, payload)?.let(parse) ?: break
+                val reply = ask(command, payload) ?: break
+                val values = parse(reply)
+                if (values == null) {
+                    unreadable = true
+                    break
+                }
                 answered = true
                 // "Oggi" è relativo: se nel frattempo è passata la mezzanotte il giorno sarebbe sbagliato.
                 if (LocalDate.now(clock) != today) break

@@ -73,6 +73,7 @@ class CommandGuardTest {
             (0..19).map { "3E %02X".format(it) } + listOf("2F", "8E") +
             listOf("AB 00", "AB 02", "B9 11 02", "B9 11 03 00", "B9 11 03 01", "32", "33 03", "33 04") +
             (0..6).map { "B6 01 0$it" } + (0..6).flatMap { d -> (0..3).map { "B6 02 0$d 0$it" } } +
+            (0..6).map { "B6 07 0$it" } + "B6 0A 00" +
             listOf("6D 00", "6D FF", "6B 00", "6B FF", "B9 01 00 00"),
         WatchCommand.entries.filter { it.enabled }
             .flatMap { c -> c.payloads.map { p -> CommandGuard.frame(c.code, p).drop(4).toByteArray().toHex() } },
@@ -99,6 +100,8 @@ class CommandGuardTest {
             WatchCommand.OXYGEN_TIMING to listOf(6),
             WatchCommand.OXYGEN_MINUTES to listOf(20),
             WatchCommand.WEEK to listOf(1, 7),
+            WatchCommand.WEEK to listOf(7, 7),
+            WatchCommand.WEEK to listOf(0x0A, 1),
         )) {
             assertThrows(IllegalStateException::class.java) { CommandGuard.encode(command, payload) }
             for (extended in listOf(true, false))

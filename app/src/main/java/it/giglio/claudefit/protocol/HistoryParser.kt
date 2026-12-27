@@ -47,6 +47,16 @@ object HistoryParser {
         return (3 until payload.size).map { SlotValue(payload.u8(1), start + (it - 3) * 5, payload.u8(it)) }
     }
 
+    /**
+     * 0xB6 07 e 0xB6 0A: sottocomando, giorni fa, poi i valori del giorno da mezzanotte.
+     * Sono documentati solo i 48 valori ogni 30 minuti e i 288 ogni 5: ogni altra lunghezza è un formato ignoto.
+     */
+    fun oxygenDay(payload: ByteArray): List<SlotValue>? {
+        val count = payload.size - 2
+        if (count !in listOf(0, 48, 288) || payload.u8(1) > 6) return null
+        return (0 until count).map { SlotValue(payload.u8(1), it * 24 * 60 / count, payload.u8(it + 2)) }
+    }
+
     /** 0xB9 11 03: giorni fa, poi un byte ogni 30 minuti da mezzanotte. */
     fun stressDay(payload: ByteArray): List<SlotValue>? {
         if (payload.size !in 3..(3 + 48) || payload.u8(2) > 1) return null
