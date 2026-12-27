@@ -32,6 +32,15 @@ class SleepParserTest {
         SleepParser.records(bytes(1, 23, 10, 2, 0, 30, 3, 1, 5), day),
     )
 
+    @Test fun `l'ora 24 è mezzanotte`() =
+        assertEquals(listOf(SleepRecord(day.atTime(0, 15), LIGHT)), SleepParser.records(bytes(1, 24, 15), day))
+
+    /** 72 29 è l'esempio di Vestcodes/blerivo: profondo alle 23:10. */
+    @Test fun `fasi in due byte`() {
+        assertEquals(listOf(SleepRecord(day.minusDays(1).atTime(23, 10), DEEP)), SleepParser.packedRecords(bytes(0x72, 0x29), day))
+        assertNull(SleepParser.packedRecords(bytes(0x72), day))
+    }
+
     @Test fun `la notte cambia alle 20`() {
         assertEquals(day, SleepParser.currentNight(day.atTime(19, 59)))
         assertEquals(day.plusDays(1), SleepParser.currentNight(day.atTime(20, 0)))
@@ -39,7 +48,7 @@ class SleepParserTest {
     }
 
     @Test fun `dati non documentati vengono rifiutati`() {
-        for (bad in listOf(bytes(1, 23), bytes(4, 23, 0), bytes(1, 24, 0), bytes(1, 23, 60))) assertNull(SleepParser.records(bad, day))
+        for (bad in listOf(bytes(1, 23), bytes(4, 23, 0), bytes(1, 48, 0), bytes(1, 23, 60))) assertNull(SleepParser.records(bad, day))
         assertEquals(emptyList<SleepRecord>(), SleepParser.records(bytes(), day))
     }
 }
@@ -95,14 +104,20 @@ class SleepReaderTest {
     private fun read(clock: Clock, watch: (WatchCommand, List<Int>) -> ByteArray?) = runBlocking {
         SleepReader({ c, p -> asked += listOf(c.code) + p; watch(c, p) }, { n, r -> saved[n] = r }).read(clock)
     }
-    private fun full(p: List<Int>) = p.map { it.toByte() }.toByteArray() + bytes(1, 23, 0, 0, 7, 0)
+    private fun full(p: List<Int>) = if (p.size == 2) null else p.map { it.toByte() }.toByteArray() + bytes(1, 23, 0, 0, 7, 0)
 
     @Test fun `al mattino legge le ultime tre notti`() {
         assertTrue(read(day.atTime(9, 0)) { _, p -> full(p) })
         assertEquals(setOf(day, day.minusDays(1), day.minusDays(2)), saved.keys)
         assertEquals(day.minusDays(1).atTime(23, 0), saved.getValue(day).first().time)
         assertEquals(day.minusDays(3).atTime(23, 0), saved.getValue(day.minusDays(2)).first().time)
-        assertEquals(listOf(listOf(0x32), listOf(0x33, 3), listOf(0x33, 4)), asked)
+        assertEquals(listOf(listOf(0x32), listOf(0x33, 3), listOf(0x33, 4)), asked.take(3))
+    }
+
+    @Test fun `le notti mancanti arrivano dall'archivio di 7 giorni`() {
+        assertTrue(read(day.atTime(9, 0)) { c, p -> if (c == WatchCommand.WEEK) bytes(1, p[1], 0x72, 0x29, 0x71, 0x00) else null })
+        assertEquals((0..6).map { day.minusDays(it.toLong()) }.toSet(), saved.keys)
+        assertEquals(day.minusDays(7).atTime(23, 10), saved.getValue(day.minusDays(6)).first().time)
     }
 
     @Test fun `dopo le 20 la notte scorsa è già quella precedente`() {
@@ -118,7 +133,7 @@ class SleepReaderTest {
 
     @Test fun `orologio muto o risposta sconosciuta`() {
         assertFalse(read(day.atTime(9, 0)) { _, _ -> null })
-        assertEquals(2, asked.size)
+        assertEquals(listOf(listOf(0x32), listOf(0xB6, 1, 0), listOf(0x33, 3)), asked)
         assertFalse(read(day.atTime(9, 0)) { _, p -> p.map { it.toByte() }.toByteArray() + bytes(9, 9) })
         assertTrue(saved.isEmpty())
     }

@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -22,7 +23,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -47,7 +50,18 @@ private fun PointerInputScope.nearest(bars: List<PeriodBar>, period: Period, tod
     return bars.minByOrNull { abs(ChronoUnit.DAYS.between(period.first(today), it.date) - day) }
 }
 
-/** Una colonna per giorno; i giorni senza dati restano vuoti. */
+/** La colonna toccata: accanto sì, perché nel mese sono sottili, ma non lontano. */
+private fun PointerInputScope.touched(bars: List<PeriodBar>, period: Period, today: LocalDate, x: Float): PeriodBar? {
+    val bar = nearest(bars, period, today, x) ?: return null
+    val slot = (size.width - LEFT.toPx() - RIGHT.toPx()) / period.days
+    val center = LEFT.toPx() + slot * (ChronoUnit.DAYS.between(period.first(today), bar.date) + 0.5f)
+    return bar.takeIf { abs(x - center) <= maxOf(slot / 2, 20.dp.toPx()) }
+}
+
+/**
+ * Una colonna per giorno; i giorni senza dati restano vuoti.
+ * Con [onOpen] il tocco su una colonna la apre: la scelta ([opened]) la tiene chi chiama.
+ */
 @Composable
 fun PeriodChart(
     period: Period,
@@ -58,20 +72,35 @@ fun PeriodChart(
     description: String,
     modifier: Modifier = Modifier,
     axisLabel: (Int) -> String = Int::toString,
+    opened: LocalDate? = null,
+    onOpen: ((LocalDate) -> Unit)? = null,
 ) {
-    var selected by remember(bars, today) { mutableStateOf<PeriodBar?>(null) }
+    var read by remember(bars, today) { mutableStateOf<PeriodBar?>(null) }
+    val selected = if (onOpen == null) read else bars.find { it.date == opened }
+    val open by rememberUpdatedState(onOpen)
     val gridColor = MaterialTheme.colorScheme.outlineVariant
     val surface = MaterialTheme.colorScheme.surfaceContainerHighest
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
     val measurer = rememberTextMeasurer()
 
-    Text(selected?.reading ?: "Tocca un giorno per leggere i valori", style = MaterialTheme.typography.bodyMedium)
+    Text(selected?.reading ?: if (onOpen == null) "Tocca un giorno per leggere i valori" else "Tocca una colonna per aprire i dettagli", style = MaterialTheme.typography.bodyMedium)
     Canvas(
         modifier.fillMaxWidth().height(180.dp)
-            .semantics { contentDescription = description }
-            .pointerInput(bars, today) { detectTapGestures { selected = nearest(bars, period, today, it.x) } }
+            .semantics {
+                contentDescription = description
+                if (onOpen != null) customActions = bars.map { bar ->
+                    CustomAccessibilityAction(bar.reading) { onOpen(bar.date); true }
+                }
+            }
+            .pointerInput(bars, today) { 
+                detectTapGestures {
+                    val action = open
+                    if (action == null) read = nearest(bars, period, today, it.x)
+                    else touched(bars, period, today, it.x)?.let { bar -> action(bar.date) }
+                }
+            }
             .pointerInput(bars, today) {
-                detectHorizontalDragGestures { change, _ -> selected = nearest(bars, period, today, change.position.x) }
+                if (open == null) detectHorizontalDragGestures { change, _ -> read = nearest(bars, period, today, change.position.x) }
             },
     ) {
         val left = LEFT.toPx()

@@ -51,6 +51,7 @@ class GattLink(
     /** Byte che stanno in una sola scrittura. */
     @Volatile private var chunkSize = 20
     private val packetMutex = Mutex()
+    @Volatile private var mtuReply: CompletableDeferred<Int>? = null
 
     val services: List<BluetoothGattService> get() = gatt?.services.orEmpty()
 
@@ -64,9 +65,11 @@ class GattLink(
         }
 
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
-            if (status != BluetoothGatt.GATT_SUCCESS) return
-            extendedMtu = mtu > 23
-            chunkSize = (mtu - 3).coerceAtLeast(20)
+            if (status == BluetoothGatt.GATT_SUCCESS) {
+                extendedMtu = mtu > 23
+                chunkSize = (mtu - 3).coerceIn(20, 512)
+            }
+            mtuReply?.complete(mtu)
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) = finish(Kind.SERVICES, null, status)
@@ -107,6 +110,19 @@ class GattLink(
 
     suspend fun discoverServices() {
         operation(Kind.SERVICES, null, timeout = 20_000) { it.discoverServices() }
+    }
+
+    /** Chiede pacchetti più lunghi. Non è indispensabile: senza risposta si continua con quelli di base. */
+    suspend fun requestMtu(): Int? = queue.withLock {
+        val g = gatt
+        if (g == null || closed.isCompleted) throw GattException("Orologio non connesso.")
+        val reply = CompletableDeferred<Int>()
+        mtuReply = reply
+        try {
+            if (!g.requestMtu(MTU)) null else withTimeoutOrNull(MTU_TIMEOUT) { reply.await() }
+        } finally {
+            mtuReply = null
+        }
     }
 
     fun find(service: UUID, characteristic: UUID): BluetoothGattCharacteristic? =
@@ -171,6 +187,7 @@ class GattLink(
     fun fail(reason: String) {
         closed.complete(reason)
         connected.completeExceptionally(GattException(reason))
+        mtuReply?.completeExceptionally(GattException(reason))
         pending?.result?.completeExceptionally(GattException(reason))
     }
 
@@ -220,6 +237,8 @@ class GattLink(
 
     private companion object {
         const val CONNECT_TIMEOUT = 35_000L
+        const val MTU = 512
+        const val MTU_TIMEOUT = 5_000L
 
         fun describe(status: Int): String = when (status) {
             0, 0x13, 0x16 -> "Connessione chiusa."

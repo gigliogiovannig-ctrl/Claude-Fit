@@ -4,7 +4,7 @@ App Android personale che legge via Bluetooth LE i dati dello smartwatch **P5** 
 
 > Non è un dispositivo medico: i valori sono indicativi.
 
-## Funzioni (v1.5.0)
+## Funzioni (v1.6.0)
 
 - Ricerca del "P5", anche tra i dispositivi associati; l'app ricorda quello scelto e si riconnette da sola.
 - **Cosa collegare** (scheda Orologio): un interruttore per ogni misura, per ogni tipo di notifica e per l'audio (vedi sotto).
@@ -12,8 +12,8 @@ App Android personale che legge via Bluetooth LE i dati dello smartwatch **P5** 
 - Batteria, passi, distanza, calorie.
 - Quattro sezioni: **Battito, Saturazione, Stress, Sonno**.
 - Battito, Saturazione e Stress: **"Misura ora"** avvia la misura sull'orologio e salva il risultato; sotto ci sono il grafico di oggi, la settimana (ultimi 7 giorni) e il mese (ultimi 30), con min/media/max.
-- **Sonno**: le ultime notti (toccandone una si vedono fasi e durate; "Mostra tutte le notti" apre l'elenco completo), poi le ore dormite nella settimana e nel mese.
-- L'orologio conserva solo oggi e ieri e le ultime tre notti; l'app copia tutto sul telefono a ogni collegamento (al massimo ogni 10 minuti) o con "Aggiorna storico".
+- **Sonno**: le ore dormite nella settimana e nel mese; toccando una colonna si aprono sotto il grafico fasi e durate di quella notte, toccandola di nuovo si chiudono.
+- **Dati passati dell'orologio**: l'app li copia sul telefono da sola quando si collega o la apri (al massimo ogni 10 minuti), poi ogni ora finché resta collegata; oppure con "Aggiorna storico". L'orologio conserva saturazione e stress di oggi e ieri; battito e sonno per 2 giorni e 3 notti, o per 7 giorni sui modelli recenti. Le misure automatiche vanno attivate sull'orologio.
 - Sessioni di battito in continuo (in fondo a Battito): grafico live, eliminazione con conferma, esportazione CSV. Continuano a schermo spento.
 - Diagnostica (in fondo a Orologio): servizi trovati e pacchetti grezzi FEE1/FEE3, con copia e condivisione.
 - "Aggiorna app" (scheda Orologio): scarica da GitHub l'ultima versione e ne propone l'installazione. Si collega solo quando premi il tasto.
@@ -64,6 +64,10 @@ Letture dello storico (comando e payload, inviati su FEE2):
 | Ultime misure di stress | `B9 11 02` | 1 byte ignoto, poi valore + 4 byte di secondi LE | [2], [5] |
 | Sonno, ultima notte | `32` senza payload | per ogni fase: tipo, ora e minuto di inizio | [2], [6], [8] |
 | Sonno, notti precedenti | `33 03` la scorsa, `33 04` quella prima | come sopra | [2], [6], [8] |
+| Sonno, 7 notti (modelli recenti) | `B6 01 g`, g = 0-6 giorni fa | 2 byte LE per fase: tipo nei bit 0-3, ora 4-9, minuto 10-15 | [5] |
+| Battito, 7 giorni (modelli recenti) | `B6 02 g n`, n = 0-3 | 72 byte, uno ogni 5 minuti | [5] |
+
+`B6` è documentato da una sola fonte, che lo prova solo con dati costruiti: è una lettura e, se l'orologio non risponde, l'app prosegue con le altre. Dopo il collegamento l'app chiede un MTU di 512 byte [5], [8].
 
 Notifiche (comando `0x41`, su FEE2):
 

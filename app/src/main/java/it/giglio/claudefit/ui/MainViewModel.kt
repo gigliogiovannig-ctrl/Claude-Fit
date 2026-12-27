@@ -76,6 +76,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _permissions.value = BlePermissions.granted(app)
         _notificationAccess.value = WatchNotificationService.isAllowed(app)
         app.connectIfNeeded()
+        app.history.refreshIfOld()
         app.audio.check()
     }
 

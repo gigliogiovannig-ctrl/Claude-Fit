@@ -11,7 +11,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
-/** Legge dall'orologio le misure salvate (oggi e ieri). [ask] restituisce null se l'orologio non risponde. */
+/** Legge dall'orologio le misure salvate: oggi e ieri, più il battito dei 7 giorni sui modelli che lo conservano. [ask] restituisce null se l'orologio non risponde. */
 class HistoryReader(
     private val ask: suspend (WatchCommand, List<Int>) -> ByteArray?,
     private val save: suspend (List<Measurement>) -> Unit,
@@ -23,7 +23,7 @@ class HistoryReader(
     ): Set<HealthKind> {
         val run = Run(clock)
         val answered = mutableSetOf<HealthKind>()
-        if (HealthKind.HEART_RATE in wanted && (run.blocks(HealthKind.HEART_RATE, WatchCommand.HEART_RATE_SLOTS) or
+        if (HealthKind.HEART_RATE in wanted && (run.heartRateDays() or
             run.records(HealthKind.HEART_RATE, WatchCommand.SINGLE_RECORDS, listOf(0x00), HistoryParser::records))
         ) answered += HealthKind.HEART_RATE
         if (HealthKind.OXYGEN in wanted && (run.blocks(HealthKind.OXYGEN, WatchCommand.OXYGEN_SLOTS) or
@@ -36,6 +36,20 @@ class HistoryReader(
     }
 
     private inner class Run(private val clock: Clock) {
+        private var stored = 0
+
+        /** Lo stesso battito può stare in 0x35 (due giorni), in 0xB6 (sette) o in entrambi, secondo il modello. */
+        suspend fun heartRateDays(): Boolean {
+            val before = stored
+            val recent = blocks(HealthKind.HEART_RATE, WatchCommand.HEART_RATE_SLOTS)
+            val firstDay = if (stored > before) 2 else 0
+            val week = slots(
+                HealthKind.HEART_RATE, WatchCommand.WEEK,
+                (firstDay..6).flatMap { day -> (0..3).map { listOf(0x02, day, it) } }, HistoryParser::weekBlock,
+            )
+            return recent || week
+        }
+
         suspend fun blocks(kind: HealthKind, command: WatchCommand) =
             slots(kind, command, command.payloads, HistoryParser::blocks)
 
@@ -79,6 +93,7 @@ class HistoryReader(
             val latest = LocalDateTime.now(clock).plusMinutes(10)
             val valid = values.filter { (time, value) -> value in kind.valid && time > EARLIEST && time <= latest }
             if (valid.isEmpty()) return
+            stored += valid.size
             save(valid.map { (time, value) ->
                 Measurement(kind, time.atZone(clock.zone).toInstant().toEpochMilli(), time.toLocalDate(), value)
             })
