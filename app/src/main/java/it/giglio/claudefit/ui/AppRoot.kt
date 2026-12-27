@@ -4,15 +4,19 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -36,12 +40,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import it.giglio.claudefit.R
 import it.giglio.claudefit.domain.HealthKind
 
-private enum class Tab(val label: String, @DrawableRes val icon: Int) {
+internal enum class Tab(val label: String, @DrawableRes val icon: Int) {
     WATCH("Orologio", R.drawable.ic_watch),
     HEART("Battito", R.drawable.ic_pulse),
     OXYGEN("Saturazione", R.drawable.ic_oxygen),
     STRESS("Stress", R.drawable.ic_stress),
     SLEEP("Sonno", R.drawable.ic_sleep),
+    COMPARE("Confronto", R.drawable.ic_compare),
 }
 
 @Composable
@@ -61,19 +66,7 @@ fun AppRoot(model: MainViewModel = viewModel()) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            NavigationBar {
-                Tab.entries.forEach { item ->
-                    NavigationBarItem(
-                        selected = tab == item,
-                        onClick = { tab = item },
-                        icon = { Icon(painterResource(item.icon), contentDescription = null) },
-                        // Cinque voci: con la spaziatura normale "Saturazione" non ci sta.
-                        label = {
-                            Text(item.label, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp))
-                        },
-                    )
-                }
-            }
+            TabBar(tab) { tab = it }
         },
     ) { padding ->
         val modifier = Modifier.padding(padding)
@@ -83,6 +76,28 @@ fun AppRoot(model: MainViewModel = viewModel()) {
             Tab.OXYGEN -> HealthScreen(model, HealthKind.OXYGEN, modifier)
             Tab.STRESS -> HealthScreen(model, HealthKind.STRESS, modifier)
             Tab.SLEEP -> SleepScreen(model, modifier)
+            Tab.COMPARE -> CompareScreen(model, modifier)
+        }
+    }
+}
+
+@Composable
+internal fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
+    // Il margine evita che l'evidenziazione della prima e dell'ultima voce esca dagli schermi stretti.
+    NavigationBar(windowInsets = NavigationBarDefaults.windowInsets.add(WindowInsets(left = 6.dp, right = 6.dp))) {
+        Tab.entries.forEach { item ->
+            NavigationBarItem(
+                selected = selected == item,
+                onClick = { onSelect(item) },
+                icon = { Icon(painterResource(item.icon), contentDescription = null) },
+                // Sei voci: "Saturazione" usa anche lo spazio vuoto tra una voce e l'altra.
+                label = {
+                    Text(
+                        item.label, Modifier.wrapContentWidth(unbounded = true), maxLines = 1, softWrap = false,
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
+                    )
+                },
+            )
         }
     }
 }
