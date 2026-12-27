@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.giglio.claudefit.ble.LinkState
+import it.giglio.claudefit.data.HistoryReport
 import it.giglio.claudefit.data.HistorySync
 import it.giglio.claudefit.data.MeasureState
 import it.giglio.claudefit.domain.DaySummary
@@ -97,7 +98,7 @@ fun HealthContent(
                     "Claude Fit copia qui i dati da solo.",
             )
         }
-        SyncSection(kind.label.lowercase(), LinkItem.history(kind) in links, sync.answered[kind], state, sync, onRefresh, busy = measure?.running == true)
+        SyncSection(kind.label.lowercase(), LinkItem.history(kind) in links, sync.answered[kind], state, sync, onRefresh, busy = measure?.running == true, detail = sync.reports[kind]?.let(::automaticText))
         footer()
     }
 }
@@ -221,6 +222,7 @@ internal fun SyncSection(
     sync: HistorySync,
     onRefresh: () -> Unit,
     busy: Boolean,
+    detail: String? = null,
 ) {
     val connected = state == LinkState.Connected
     if (!enabled) {
@@ -236,11 +238,25 @@ internal fun SyncSection(
             sync.error != null -> Text("Lettura interrotta: ${sync.error}", color = MaterialTheme.colorScheme.error)
             answered == false ->
                 Text("L'orologio non ha risposto alla richiesta di $what: forse questo modello non la salva.")
-            sync.finishedAt != null -> Text("Storico letto dall'orologio alle ${time(sync.finishedAt)}")
+            sync.finishedAt != null -> {
+                Text("Storico letto dall'orologio alle ${time(sync.finishedAt)}")
+                if (detail != null) Text(detail)
+            }
             else -> Text(if (connected) "Storico non ancora letto." else stateText(state))
         }
         OutlinedButton(onClick = onRefresh, enabled = connected && !sync.running && !busy) { Text("Aggiorna storico") }
     }
+}
+
+/** Spiega perché i valori automatici ci sono o mancano. */
+internal fun automaticText(report: HistoryReport): String = when {
+    report.values > 0 -> "Valori automatici letti: ${report.values}."
+    report.automatic == false ->
+        "Sull'orologio la misura automatica è spenta: ci sono solo le misure singole. Attivala dall'orologio o dall'app ufficiale."
+    report.automatic == true && report.answered -> "Misura automatica attiva, ma l'orologio non ha ancora valori salvati."
+    report.answered -> "L'orologio non ha valori automatici salvati: forse la misura automatica è spenta."
+    else -> "L'orologio non ha risposto alla richiesta dei valori automatici" +
+        if (report.automatic == true) ", anche se la misura automatica è attiva." else "."
 }
 
 val HealthKind.color

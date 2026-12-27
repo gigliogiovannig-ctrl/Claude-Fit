@@ -22,6 +22,7 @@ data class HistorySync(
     val finishedAt: Long? = null,
     val answered: Map<HealthKind, Boolean> = emptyMap(),
     val sleepAnswered: Boolean? = null,
+    val reports: Map<HealthKind, HistoryReport> = emptyMap(),
     val error: String? = null,
 )
 
@@ -88,9 +89,11 @@ class HealthHistory(
             val replies = reader.read(wanted = wanted)
             val answered = wanted.associateWith { it in replies }
             val sleepAnswered = if (links.isOn(LinkItem.SLEEP)) sleepReader.read() else null
-            val names = replies.map { it.name } + if (sleepAnswered == true) listOf("SLEEP") else emptyList()
+            val names = replies.keys.map { it.name } + if (sleepAnswered == true) listOf("SLEEP") else emptyList()
             client.log.event("Storico letto: ${names.joinToString().ifEmpty { "nessuna risposta" }}")
-            _sync.value = HistorySync(finishedAt = System.currentTimeMillis(), answered = answered, sleepAnswered = sleepAnswered)
+            _sync.value = HistorySync(
+                finishedAt = System.currentTimeMillis(), answered = answered, sleepAnswered = sleepAnswered, reports = replies,
+            )
         } catch (e: GattException) {
             _sync.update { it.copy(error = e.message) }
         } finally {

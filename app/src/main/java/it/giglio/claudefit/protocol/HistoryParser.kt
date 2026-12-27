@@ -24,6 +24,22 @@ object HistoryParser {
         return (1 until payload.size).map { SlotValue(index / 4, start + (it - 1) * 5, payload.u8(it)) }
     }
 
+    /**
+     * 0x3E: indice del blocco, poi un byte al minuto. Copre le ultime 24 ore:
+     * i minuti da [nowMinute] in poi non sono ancora passati oggi, quindi sono di ieri.
+     */
+    fun minuteRing(payload: ByteArray, nowMinute: Int): List<SlotValue>? {
+        if (payload.isEmpty() || payload.size > SLOTS_PER_BLOCK + 1 || payload.u8(0) > 19) return null
+        val start = payload.u8(0) * SLOTS_PER_BLOCK
+        return (1 until payload.size).map {
+            val minute = start + it - 1
+            SlotValue(if (minute < nowMinute) 0 else 1, minute, payload.u8(it))
+        }
+    }
+
+    /** 0x2F e 0x8E: intervallo della misura automatica, 0 = spenta. */
+    fun timing(payload: ByteArray): Boolean? = if (payload.size == 1) payload.u8(0) != 0 else null
+
     /** 0xB6 02: sottocomando, giorni fa, blocco di 6 ore, poi un byte ogni 5 minuti. */
     fun weekBlock(payload: ByteArray): List<SlotValue>? {
         if (payload.size !in 3..(3 + SLOTS_PER_BLOCK) || payload.u8(1) > 6 || payload.u8(2) > 3) return null
