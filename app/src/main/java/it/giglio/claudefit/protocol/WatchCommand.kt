@@ -27,6 +27,15 @@ enum class WatchCommand(
     /** Saturazione automatica, stessa struttura del battito. */
     OXYGEN_SLOTS(0x3C, enabled = true, payloads = (0..7).map { listOf(it) }),
 
+    /** Saturazione delle ultime 24 ore, un valore al minuto: 20 blocchi da 72 minuti. */
+    OXYGEN_MINUTES(0x3E, enabled = true, payloads = (0..19).map { listOf(it) }),
+
+    /** Chiede se la misura automatica del battito è attiva. Il comando che la cambia (0x1F) non è in elenco. */
+    HEART_RATE_TIMING(0x2F, enabled = true),
+
+    /** Chiede se la misura automatica della saturazione è attiva. Il comando che la cambia (0x7E) non è in elenco. */
+    OXYGEN_TIMING(0x8E, enabled = true),
+
     /** Ultime misure singole con data e ora: 0x00 battito, 0x02 saturazione. */
     SINGLE_RECORDS(0xAB, enabled = true, payloads = listOf(listOf(0x00), listOf(0x02))),
 

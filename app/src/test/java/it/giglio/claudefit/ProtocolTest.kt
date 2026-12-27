@@ -70,6 +70,7 @@ class CommandGuardTest {
     /** Se cambia, ogni byte nuovo va verificato su una fonte: vedi README. */
     @Test fun `i payload fissi della allowlist sono solo letture dello storico e misure a richiesta`() = assertEquals(
         (0..7).map { "35 0$it" } + (0..7).map { "3C 0$it" } +
+            (0..19).map { "3E %02X".format(it) } + listOf("2F", "8E") +
             listOf("AB 00", "AB 02", "B9 11 02", "B9 11 03 00", "B9 11 03 01", "32", "33 03", "33 04") +
             (0..6).map { "B6 01 0$it" } + (0..6).flatMap { d -> (0..3).map { "B6 02 0$d 0$it" } } +
             listOf("6D 00", "6D FF", "6B 00", "6B FF", "B9 01 00 00"),
@@ -95,6 +96,8 @@ class CommandGuardTest {
             WatchCommand.SLEEP_PAST to listOf(1),
             WatchCommand.SLEEP_LATEST to listOf(0),
             WatchCommand.WEEK to listOf(0, 1),
+            WatchCommand.OXYGEN_TIMING to listOf(6),
+            WatchCommand.OXYGEN_MINUTES to listOf(20),
             WatchCommand.WEEK to listOf(1, 7),
         )) {
             assertThrows(IllegalStateException::class.java) { CommandGuard.encode(command, payload) }
@@ -127,8 +130,8 @@ class CommandGuardTest {
     }
 
     @Test fun `nessun altro comando su FEE2`() {
-        // Solo il sonno dell'ultima notte si chiede senza payload.
-        for (code in 0..255) assertEquals(code == 0x32, CommandGuard.isWriteAllowed(0xFEE2, CommandGuard.frame(code)))
+        // Senza payload si chiedono solo il sonno dell'ultima notte e lo stato della misura automatica.
+        for (code in 0..255) assertEquals(code in listOf(0x32, 0x2F, 0x8E), CommandGuard.isWriteAllowed(0xFEE2, CommandGuard.frame(code)))
         assertFalse(CommandGuard.isWriteAllowed(0xFEE2, bytes()))
         assertFalse(CommandGuard.isWriteAllowed(0xFEE2, CommandGuard.frame(0x61) + bytes(0)))
     }

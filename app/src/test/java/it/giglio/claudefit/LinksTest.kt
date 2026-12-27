@@ -89,6 +89,12 @@ class LinkRulesTest {
     @Test fun `una misura deselezionata non viene chiesta all'orologio`() = runBlocking {
         val asked = mutableListOf<Pair<WatchCommand, List<Int>>>()
         HistoryReader({ c, p -> asked += c to p; null }, {}).read(wanted = setOf(HealthKind.OXYGEN))
-        assertEquals(listOf(WatchCommand.OXYGEN_SLOTS to listOf(0), WatchCommand.SINGLE_RECORDS to listOf(2)), asked)
+        assertEquals(
+            listOf(
+                WatchCommand.OXYGEN_SLOTS to listOf(0), WatchCommand.OXYGEN_MINUTES to listOf(0),
+                WatchCommand.SINGLE_RECORDS to listOf(2), WatchCommand.OXYGEN_TIMING to emptyList(),
+            ),
+            asked,
+        )
     }
 }

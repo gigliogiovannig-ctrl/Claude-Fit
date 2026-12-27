@@ -4,7 +4,7 @@ App Android personale che legge via Bluetooth LE i dati dello smartwatch **P5** 
 
 > Non è un dispositivo medico: i valori sono indicativi.
 
-## Funzioni (v1.6.0)
+## Funzioni (v1.6.1)
 
 - Ricerca del "P5", anche tra i dispositivi associati; l'app ricorda quello scelto e si riconnette da sola.
 - **Cosa collegare** (scheda Orologio): un interruttore per ogni misura, per ogni tipo di notifica e per l'audio (vedi sotto).
@@ -59,6 +59,8 @@ Letture dello storico (comando e payload, inviati su FEE2):
 |---|---|---|---|
 | Battito automatico | `35 n`, n = 0-3 oggi, 4-7 ieri | 72 byte, uno ogni 5 minuti | [2] con cattura reale, [5], [6] |
 | Saturazione automatica | `3C n`, come il battito | 72 byte, uno ogni 5 minuti | [5], [7] |
+| Saturazione, ultime 24 ore | `3E n`, n = 0-19, solo se `3C` non dà valori | 72 byte, uno al minuto; quelli dopo l'ora attuale sono di ieri | [5] |
+| Misura automatica attiva? | `2F` battito, `8E` saturazione, senza payload | intervallo, 0 = spenta | [5]; `2F` anche [6] |
 | Ultime misure singole | `AB 00` battito, `AB 02` saturazione | 1 byte ignoto, poi valore + 4 byte di secondi LE | [5]; `AB 02` anche [2] |
 | Stress automatico | `B9 11 03 g`, g = 0 oggi, 1 ieri | un byte ogni 30 minuti | [2], [5] |
 | Ultime misure di stress | `B9 11 02` | 1 byte ignoto, poi valore + 4 byte di secondi LE | [2], [5] |

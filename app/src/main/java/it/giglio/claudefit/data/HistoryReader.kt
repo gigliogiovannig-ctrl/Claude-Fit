@@ -11,32 +11,50 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
+/**
+ * Esito della lettura dei valori automatici di una misura. [answered]: l'orologio ha risposto; [values]: quanti ne ha dati;
+ * [automatic]: se la misura automatica è attiva sull'orologio, null se non lo dice.
+ */
+data class HistoryReport(val answered: Boolean, val values: Int, val automatic: Boolean?)
+
 /** Legge dall'orologio le misure salvate: oggi e ieri, più il battito dei 7 giorni sui modelli che lo conservano. [ask] restituisce null se l'orologio non risponde. */
 class HistoryReader(
     private val ask: suspend (WatchCommand, List<Int>) -> ByteArray?,
     private val save: suspend (List<Measurement>) -> Unit,
 ) {
-    /** Chiede solo le misure in [wanted]. @return quelle per cui l'orologio ha risposto. */
+    /** Chiede solo le misure in [wanted]. @return quelle per cui l'orologio ha risposto ad almeno una richiesta. */
     suspend fun read(
         clock: Clock = Clock.systemDefaultZone(),
         wanted: Set<HealthKind> = HealthKind.entries.toSet(),
-    ): Set<HealthKind> {
-        val run = Run(clock)
-        val answered = mutableSetOf<HealthKind>()
-        if (HealthKind.HEART_RATE in wanted && (run.heartRateDays() or
-            run.records(HealthKind.HEART_RATE, WatchCommand.SINGLE_RECORDS, listOf(0x00), HistoryParser::records))
-        ) answered += HealthKind.HEART_RATE
-        if (HealthKind.OXYGEN in wanted && (run.blocks(HealthKind.OXYGEN, WatchCommand.OXYGEN_SLOTS) or
-            run.records(HealthKind.OXYGEN, WatchCommand.SINGLE_RECORDS, listOf(0x02), HistoryParser::records))
-        ) answered += HealthKind.OXYGEN
-        if (HealthKind.STRESS in wanted && (run.stressDays() or
-            run.records(HealthKind.STRESS, WatchCommand.STRESS, listOf(0x11, 0x02), HistoryParser::stressRecords))
-        ) answered += HealthKind.STRESS
-        return answered
+    ): Map<HealthKind, HistoryReport> {
+        val reports = mutableMapOf<HealthKind, HistoryReport>()
+        for (kind in HealthKind.entries) {
+            if (kind !in wanted) continue
+            val run = Run(clock)
+            val slots = when (kind) {
+                HealthKind.HEART_RATE -> run.heartRateDays()
+                HealthKind.OXYGEN -> run.oxygenDays()
+                HealthKind.STRESS -> run.stressDays()
+            }
+            val values = run.stored
+            val singles = when (kind) {
+                HealthKind.HEART_RATE -> run.records(kind, WatchCommand.SINGLE_RECORDS, listOf(0x00), HistoryParser::records)
+                HealthKind.OXYGEN -> run.records(kind, WatchCommand.SINGLE_RECORDS, listOf(0x02), HistoryParser::records)
+                HealthKind.STRESS -> run.records(kind, WatchCommand.STRESS, listOf(0x11, 0x02), HistoryParser::stressRecords)
+            }
+            val automatic = when (kind) {
+                HealthKind.HEART_RATE -> ask(WatchCommand.HEART_RATE_TIMING, emptyList())?.let(HistoryParser::timing)
+                HealthKind.OXYGEN -> ask(WatchCommand.OXYGEN_TIMING, emptyList())?.let(HistoryParser::timing)
+                HealthKind.STRESS -> null // nessuna fonte documenta come chiederlo
+            }
+            if (slots || singles || automatic != null) reports[kind] = HistoryReport(slots, values, automatic)
+        }
+        return reports
     }
 
     private inner class Run(private val clock: Clock) {
-        private var stored = 0
+        var stored = 0
+            private set
 
         /** Lo stesso battito può stare in 0x35 (due giorni), in 0xB6 (sette) o in entrambi, secondo il modello. */
         suspend fun heartRateDays(): Boolean {
@@ -48,6 +66,17 @@ class HistoryReader(
                 (firstDay..6).flatMap { day -> (0..3).map { listOf(0x02, day, it) } }, HistoryParser::weekBlock,
             )
             return recent || week
+        }
+
+        /** Se i blocchi da 5 minuti sono vuoti, prova l'archivio minuto per minuto. */
+        suspend fun oxygenDays(): Boolean {
+            val blocks = blocks(HealthKind.OXYGEN, WatchCommand.OXYGEN_SLOTS)
+            if (stored > 0) return true
+            val minutes = slots(HealthKind.OXYGEN, WatchCommand.OXYGEN_MINUTES, WatchCommand.OXYGEN_MINUTES.payloads) {
+                val now = LocalTime.now(clock)
+                HistoryParser.minuteRing(it, now.hour * 60 + now.minute)
+            }
+            return blocks || minutes
         }
 
         suspend fun blocks(kind: HealthKind, command: WatchCommand) =

@@ -1,6 +1,8 @@
 package it.giglio.claudefit
 
 import it.giglio.claudefit.data.HistoryReader
+import it.giglio.claudefit.data.HistoryReport
+import it.giglio.claudefit.ui.automaticText
 import it.giglio.claudefit.domain.*
 import it.giglio.claudefit.protocol.*
 import kotlinx.coroutines.runBlocking
@@ -109,10 +111,12 @@ class HistoryReaderTest {
                 WatchCommand.SINGLE_RECORDS -> bytes(p[0], 0, if (p[0] == 2) 96 else 71) + stamp(today.atTime(11, 30))
                 WatchCommand.STRESS -> if (p[1] == 3) bytes(0x11, 3, p[2], 0, 40) else bytes(0x11, 2, 0, 57) + stamp(today.atTime(9, 15))
                 WatchCommand.WEEK -> null
+                WatchCommand.HEART_RATE_TIMING, WatchCommand.OXYGEN_TIMING -> bytes(6)
                 else -> error("mai richiesto")
             }
         }
-        assertEquals(HealthKind.entries.toSet(), answered)
+        assertEquals(HealthKind.entries.toSet(), answered.keys)
+        assertEquals(HistoryReport(true, 1, true), answered[HealthKind.OXYGEN])
         fun values(kind: HealthKind) = saved.filter { it.kind == kind }
             .associate { Instant.ofEpochMilli(it.timeMillis).atZone(zone).toLocalDateTime() to it.value }
         val yesterday = today.minusDays(1)
@@ -141,7 +145,7 @@ class HistoryReaderTest {
                 else -> null
             }
         }
-        assertEquals(setOf(HealthKind.HEART_RATE), answered)
+        assertEquals(setOf(HealthKind.HEART_RATE), answered.keys)
         assertEquals((0..6).map { today.minusDays(it.toLong()) }.toSet(), saved.map { it.date }.toSet())
         assertEquals((2..6).toList(), asked.filter { it.first == WatchCommand.WEEK }.map { it.second[1] }.distinct())
         assertEquals(setOf(86), saved.filter { it.date == today.minusDays(6) }.map { it.value }.toSet())
@@ -159,15 +163,37 @@ class HistoryReaderTest {
         assertEquals(7, saved.map { it.date }.distinct().size)
     }
 
+    @Test fun `misura automatica della saturazione spenta`() {
+        val report = read { command, p ->
+            when (command) {
+                WatchCommand.OXYGEN_SLOTS -> bytes(p[0]) + ByteArray(72)
+                WatchCommand.OXYGEN_TIMING -> bytes(0)
+                WatchCommand.SINGLE_RECORDS -> bytes(p[0], 0, 97) + stamp(today.atTime(8, 0))
+                else -> null
+            }
+        }.getValue(HealthKind.OXYGEN)
+        // La misura singola non conta come valore automatico.
+        assertEquals(HistoryReport(answered = true, values = 0, automatic = false), report)
+        assertTrue("spenta" in automaticText(report))
+    }
+
+    @Test fun `senza blocchi la saturazione arriva dalle ultime 24 ore`() {
+        read { command, p -> if (command == WatchCommand.OXYGEN_MINUTES) bytes(p[0], 96) else null }
+        // Sono le 12:00, minuto 720: i blocchi da 10 in poi (minuto 720) sono di ieri.
+        assertEquals(10, saved.count { it.date == today })
+        assertEquals(10, saved.count { it.date == today.minusDays(1) })
+        assertTrue(saved.all { it.timeMillis <= clock.millis() && it.timeMillis >= clock.millis() - 86_400_000 })
+    }
+
     @Test fun `un orologio muto viene interrogato una volta per tipo`() {
-        assertEquals(emptySet<HealthKind>(), read { _, _ -> null })
-        assertEquals(7, asked.size)
+        assertTrue(read { _, _ -> null }.isEmpty())
+        assertEquals(10, asked.size)
         assertTrue(saved.isEmpty())
     }
 
     @Test fun `risponde ma non ha misure`() {
         val answered = read { command, p -> if (command == WatchCommand.OXYGEN_SLOTS) bytes(p[0]) + ByteArray(72) else null }
-        assertEquals(setOf(HealthKind.OXYGEN), answered)
+        assertEquals(setOf(HealthKind.OXYGEN), answered.keys)
         assertTrue(saved.isEmpty())
     }
 
