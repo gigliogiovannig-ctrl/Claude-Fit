@@ -4,15 +4,16 @@ App Android personale che legge via Bluetooth LE i dati dello smartwatch **P5** 
 
 > Non è un dispositivo medico: i valori sono indicativi.
 
-## Funzioni (v1.6.1)
+## Funzioni (v1.7.0)
 
 - Ricerca del "P5", anche tra i dispositivi associati; l'app ricorda quello scelto e si riconnette da sola.
 - **Cosa collegare** (scheda Orologio): un interruttore per ogni misura, per ogni tipo di notifica e per l'audio (vedi sotto).
 - Notifiche e chiamate del telefono sull'orologio, solo quelle selezionate.
 - Batteria, passi, distanza, calorie.
-- Quattro sezioni: **Battito, Saturazione, Stress, Sonno**.
+- Cinque sezioni: **Battito, Saturazione, Stress, Sonno, Confronto**.
 - Battito, Saturazione e Stress: **"Misura ora"** avvia la misura sull'orologio e salva il risultato; sotto ci sono il grafico di oggi, la settimana (ultimi 7 giorni) e il mese (ultimi 30), con min/media/max.
 - **Sonno**: le ore dormite nella settimana e nel mese; toccando una colonna si aprono sotto il grafico fasi e durate di quella notte, toccandola di nuovo si chiudono.
+- **Confronto**: battito, saturazione e stress uno sopra l'altro sullo stesso asse del tempo (oggi, settimana, mese). Toccando si leggono i tre valori dello stesso momento; ogni misura ha la propria scala.
 - **Dati passati dell'orologio**: l'app li copia sul telefono da sola quando si collega o la apri (al massimo ogni 10 minuti), poi ogni ora finché resta collegata; oppure con "Aggiorna storico". L'orologio conserva saturazione e stress di oggi e ieri; battito e sonno per 2 giorni e 3 notti, o per 7 giorni sui modelli recenti. Le misure automatiche vanno attivate sull'orologio.
 - Sessioni di battito in continuo (in fondo a Battito): grafico live, eliminazione con conferma, esportazione CSV. Continuano a schermo spento.
 - Diagnostica (in fondo a Orologio): servizi trovati e pacchetti grezzi FEE1/FEE3, con copia e condivisione.
