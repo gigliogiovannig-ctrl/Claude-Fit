@@ -68,8 +68,8 @@ class ProtocolTest {
 
 class CommandGuardTest {
     /** Se cambia, ogni byte nuovo va verificato su una fonte: vedi README. */
-    @Test fun `i payload fissi della allowlist sono solo letture dello storico e misure a richiesta`() = assertEquals(
-        (0..7).map { "35 0$it" } + (0..7).map { "3C 0$it" } +
+    @Test fun `i payload fissi della allowlist sono solo trova orologio, letture dello storico e misure a richiesta`() = assertEquals(
+        listOf("61") + (0..7).map { "35 0$it" } + (0..7).map { "3C 0$it" } +
             (0..19).map { "3E %02X".format(it) } + listOf("2F", "8E") +
             listOf("AB 00", "AB 02", "B9 11 02", "B9 11 03 00", "B9 11 03 01", "32", "33 03", "33 04") +
             (0..6).map { "B6 01 0$it" } + (0..6).flatMap { d -> (0..3).map { "B6 02 0$d 0$it" } } +
@@ -133,12 +133,12 @@ class CommandGuardTest {
     }
 
     @Test fun `nessun altro comando su FEE2`() {
-        // Senza payload si chiedono solo il sonno dell'ultima notte e lo stato della misura automatica.
-        for (code in 0..255) assertEquals(code in listOf(0x32, 0x2F, 0x8E), CommandGuard.isWriteAllowed(0xFEE2, CommandGuard.frame(code)))
+        // Senza payload: trova orologio, sonno dell'ultima notte e stato della misura automatica.
+        for (code in 0..255) assertEquals(code in listOf(0x61, 0x32, 0x2F, 0x8E), CommandGuard.isWriteAllowed(0xFEE2, CommandGuard.frame(code)))
         assertFalse(CommandGuard.isWriteAllowed(0xFEE2, bytes()))
         assertFalse(CommandGuard.isWriteAllowed(0xFEE2, CommandGuard.frame(0x61) + bytes(0)))
     }
 
     @Test fun `intestazione V2 come da documentazione Gadgetbridge`() =
-        assertEquals("FE EA 20 05 61", CommandGuard.frame(0x61).toHex())
+        assertEquals("FE EA 20 05 61", CommandGuard.encode(WatchCommand.FIND_WATCH).toHex())
 }

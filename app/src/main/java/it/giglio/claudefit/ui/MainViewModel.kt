@@ -132,7 +132,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun findWatch() {
         viewModelScope.launch {
-            _message.value = client.send(WatchCommand.FIND_WATCH) ?: "Comando inviato all'orologio."
+            _message.value = client.send(WatchCommand.FIND_WATCH) ?: "Inviato: l'orologio dovrebbe vibrare."
         }
     }
 

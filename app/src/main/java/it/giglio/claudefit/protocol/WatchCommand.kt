@@ -7,7 +7,7 @@ package it.giglio.claudefit.protocol
  * [enabled] va messo a true solo quando OGNI byte del pacchetto è verificato su una fonte
  * o su una cattura del traffico dell'app ufficiale. Fonti nel README.
  *
- * I comandi attivi leggono lo storico, mostrano una notifica, oppure avviano e fermano una misura (MEASURE_*),
+ * I comandi attivi leggono lo storico, mostrano una notifica, fanno vibrare l'orologio, oppure avviano e fermano una misura (MEASURE_*),
  * che parte solo quando l'utente preme "Misura ora". Nessuno cambia impostazioni.
  */
 enum class WatchCommand(
@@ -15,11 +15,8 @@ enum class WatchCommand(
     val enabled: Boolean,
     val payloads: List<List<Int>> = listOf(emptyList()),
 ) {
-    /**
-     * 0x61 = "find device" secondo più fonti indipendenti. Non è però confermato, sul sorgente
-     * di Gadgetbridge, che il payload sia vuoto: resta disattivato.
-     */
-    FIND_WATCH(0x61, enabled = false),
+    /** Fa vibrare l'orologio, che si ferma da solo. Parte solo quando l'utente preme "Trova orologio". */
+    FIND_WATCH(0x61, enabled = true),
 
     /** Battito automatico ogni 5 minuti: blocchi di 6 ore, 0-3 oggi e 4-7 ieri. */
     HEART_RATE_SLOTS(0x35, enabled = true, payloads = (0..7).map { listOf(it) }),

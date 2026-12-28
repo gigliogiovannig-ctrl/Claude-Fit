@@ -32,7 +32,6 @@ import it.giglio.claudefit.ble.BlePermissions
 import it.giglio.claudefit.ble.LinkState
 import it.giglio.claudefit.ble.WATCH_NAME
 import it.giglio.claudefit.domain.LinkItem
-import it.giglio.claudefit.protocol.WatchCommand
 
 private const val OFFICIAL_APP_HINT =
     "Se non si collega, chiudi o scollega l'app ufficiale dell'orologio: può tenere occupata la connessione."
@@ -158,15 +157,9 @@ private fun ConnectedContent(model: MainViewModel) {
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Button(onClick = { model.client.refresh() }, enabled = connected) { Text("Aggiorna") }
-        OutlinedButton(onClick = { model.findWatch() }, enabled = connected && WatchCommand.FIND_WATCH.enabled) {
+        OutlinedButton(onClick = { model.findWatch() }, enabled = connected) {
             Text("Trova orologio")
         }
-    }
-    if (!WatchCommand.FIND_WATCH.enabled) {
-        Text(
-            "\"Trova orologio\" è disattivato finché il comando non è verificato.",
-            style = MaterialTheme.typography.bodySmall,
-        )
     }
     TextButton(onClick = { model.forget() }) { Text("Cambia orologio") }
 }
