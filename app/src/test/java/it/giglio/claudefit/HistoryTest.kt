@@ -178,7 +178,7 @@ class HistoryReaderTest {
             if (command == WatchCommand.WEEK && p[0] == 7) bytes(7, p[1], *IntArray(50) { 97 }) else null
         }.getValue(HealthKind.OXYGEN)
         assertTrue(report.unreadable && saved.isEmpty())
-        assertTrue("formato" in automaticText(report))
+        assertTrue("formato" in automaticText(HealthKind.OXYGEN, report))
     }
 
     @Test fun `ultime misure di saturazione dalla cattura del P5`() {
@@ -198,7 +198,7 @@ class HistoryReaderTest {
         }.getValue(HealthKind.OXYGEN)
         // La misura singola non conta come valore automatico.
         assertEquals(HistoryReport(answered = true, values = 0, automatic = false), report)
-        assertTrue("spenta" in automaticText(report))
+        assertTrue("spenta" in automaticText(HealthKind.OXYGEN, report))
     }
 
     @Test fun `senza blocchi la saturazione arriva dalle ultime 24 ore`() {

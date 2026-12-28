@@ -21,6 +21,8 @@ data class HistoryReport(val answered: Boolean, val values: Int, val automatic: 
 class HistoryReader(
     private val ask: suspend (WatchCommand, List<Int>) -> ByteArray?,
     private val save: suspend (List<Measurement>) -> Unit,
+    /** Le misure avviate da Claude Fit sono già salvate, e l'orologio le conserva con un'ora di poco diversa. */
+    private val alreadySaved: suspend (Measurement) -> Boolean = { false },
 ) {
     /** Chiede solo le misure in [wanted]. @return quelle per cui l'orologio ha risposto ad almeno una richiesta. */
     suspend fun read(
@@ -125,19 +127,20 @@ class HistoryReader(
             parse: (ByteArray) -> List<RecordValue>?,
         ): Boolean {
             val values = ask(command, payload)?.let(parse) ?: return false
-            store(kind, values.map { it.time to it.value })
+            store(kind, values.map { it.time to it.value }, skipSaved = true)
             return true
         }
 
         /** Scarta gli intervalli senza misura e le date impossibili (orologio con l'ora non impostata). */
-        private suspend fun store(kind: HealthKind, values: List<Pair<LocalDateTime, Int>>) {
+        private suspend fun store(kind: HealthKind, values: List<Pair<LocalDateTime, Int>>, skipSaved: Boolean = false) {
             val latest = LocalDateTime.now(clock).plusMinutes(10)
             val valid = values.filter { (time, value) -> value in kind.valid && time > EARLIEST && time <= latest }
             if (valid.isEmpty()) return
             stored += valid.size
-            save(valid.map { (time, value) ->
+            val measurements = valid.map { (time, value) ->
                 Measurement(kind, time.atZone(clock.zone).toInstant().toEpochMilli(), time.toLocalDate(), value)
-            })
+            }.filterNot { skipSaved && alreadySaved(it) }
+            if (measurements.isNotEmpty()) save(measurements)
         }
     }
 

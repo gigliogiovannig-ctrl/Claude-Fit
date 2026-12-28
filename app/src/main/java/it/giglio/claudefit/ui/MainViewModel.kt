@@ -19,6 +19,7 @@ import it.giglio.claudefit.domain.Measurement
 import it.giglio.claudefit.domain.SessionCsv
 import it.giglio.claudefit.domain.SleepNight
 import it.giglio.claudefit.protocol.WatchCommand
+import it.giglio.claudefit.service.AutoOxygenService
 import it.giglio.claudefit.service.HeartRateService
 import it.giglio.claudefit.service.WatchNotificationService
 import kotlinx.coroutines.Dispatchers
@@ -76,6 +77,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _permissions.value = BlePermissions.granted(app)
         _notificationAccess.value = WatchNotificationService.isAllowed(app)
         app.connectIfNeeded()
+        AutoOxygenService.update(app)
         app.history.refreshIfOld()
         app.audio.check()
     }
@@ -88,11 +90,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Un'altra lettura o uno spegnimento a metà rovinerebbero la misura.
         if (item.group == LinkGroup.MEASURES && measureBlocks()) return
         app.links.set(item, on)
+        AutoOxygenService.update(app)
     }
 
     fun choose(address: String) {
         scanner.stop()
         app.prefs.address = address
+        AutoOxygenService.update(app)
         _hasDevice.value = true
         client.connect(address)
         app.audio.check()
@@ -104,6 +108,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         app.prefs.address = null
+        AutoOxygenService.update(app)
         _hasDevice.value = false
         client.disconnect()
     }

@@ -8,12 +8,14 @@ import it.giglio.claudefit.ble.DeviceScanner
 import it.giglio.claudefit.ble.LinkState
 import it.giglio.claudefit.ble.WatchClient
 import it.giglio.claudefit.data.AppDatabase
+import it.giglio.claudefit.data.AutoOxygen
 import it.giglio.claudefit.data.DevicePrefs
 import it.giglio.claudefit.data.HealthHistory
 import it.giglio.claudefit.data.HealthMeasurer
 import it.giglio.claudefit.data.LinkPrefs
 import it.giglio.claudefit.data.MeasurementEntity
 import it.giglio.claudefit.data.SessionRecorder
+import it.giglio.claudefit.domain.LinkItem
 import it.giglio.claudefit.update.AppUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +40,17 @@ class ClaudeFitApp : Application() {
     val history by lazy { HealthHistory(client, measurements, sleep, links, scope) { measurer.running } }
     val measurer by lazy { HealthMeasurer(client, scope) { measurements.save(listOf(MeasurementEntity.of(it))) } }
     val recorder by lazy { SessionRecorder(client, dao, scope) }
+    val autoOxygen by lazy {
+        AutoOxygen(
+            client, measurer, { autoOxygenOn },
+            sessionRunning = { client.heartRateRequested }, historyRunning = { history.sync.value.running },
+        )
+    }
+
+    /** Spegnere "Saturazione" ferma anche la misura automatica. */
+    val autoOxygenOn: Boolean
+        get() = links.isOn(LinkItem.OXYGEN_AUTO) && links.isOn(LinkItem.OXYGEN_HISTORY) &&
+            prefs.address != null && BlePermissions.granted(this)
     val updater by lazy { AppUpdater(File(cacheDir, "update"), BuildConfig.VERSION_CODE) }
 
     /** Collega l'orologio scelto, se non c'è già un collegamento attivo o in corso. */

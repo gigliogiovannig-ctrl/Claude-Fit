@@ -98,7 +98,7 @@ fun HealthContent(
                     "Claude Fit copia qui i dati da solo.",
             )
         }
-        SyncSection(kind.label.lowercase(), LinkItem.history(kind) in links, sync.answered[kind], state, sync, onRefresh, busy = measure?.running == true, detail = sync.reports[kind]?.let(::automaticText))
+        SyncSection(kind.label.lowercase(), LinkItem.history(kind) in links, sync.answered[kind], state, sync, onRefresh, busy = measure?.running == true, detail = sync.reports[kind]?.let { automaticText(kind, it) })
         footer()
     }
 }
@@ -118,7 +118,7 @@ private fun MeasureSection(
     val mine = measure?.takeIf { it.kind == kind }
     Section {
         if (mine?.running == true) {
-            KeepScreenOn()
+            if (!mine.automatic) KeepScreenOn()
             var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
             LaunchedEffect(mine.startedAt) {
                 while (true) {
@@ -126,7 +126,7 @@ private fun MeasureSection(
                     delay(1_000)
                 }
             }
-            Text(mine.live?.let(kind::format) ?: "Misura in corso…", style = MaterialTheme.typography.displaySmall)
+            Text(mine.live?.let(kind::format) ?: if (mine.automatic) "Misura automatica…" else "Misura in corso…", style = MaterialTheme.typography.displaySmall)
             LinearProgressIndicator(Modifier.fillMaxWidth())
             Text("${duration(now - mine.startedAt)} · tieni fermo il polso, può servire più di un minuto.")
             OutlinedButton(onClick = onCancel) { Text("Annulla") }
@@ -146,7 +146,7 @@ private fun MeasureSection(
             }
             Button(onClick = onMeasure, enabled = blocked == null) { Text("Misura ora") }
             if (blocked != null) Text(blocked, style = MaterialTheme.typography.bodySmall)
-            else mine?.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            else mine?.error?.takeUnless { mine.automatic }?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
         if (kind == HealthKind.STRESS) {
             Text("Indice da 1 a 100 stimato dall'orologio.", style = MaterialTheme.typography.bodySmall)
@@ -249,9 +249,11 @@ internal fun SyncSection(
 }
 
 /** Spiega perché i valori automatici ci sono o mancano. */
-internal fun automaticText(report: HistoryReport): String = when {
+internal fun automaticText(kind: HealthKind, report: HistoryReport): String = when {
     report.values > 0 -> "Valori automatici letti: ${report.values}."
     report.unreadable -> "L'orologio ha risposto in un formato che l'app non conosce: invia la Diagnostica per farlo aggiungere."
+    kind == HealthKind.OXYGEN && !report.answered && report.automatic != true ->
+        "L'orologio non registra la saturazione da solo: qui ci sono le misure singole e quelle automatiche di Claude Fit."
     report.automatic == false ->
         "Sull'orologio la misura automatica è spenta: ci sono solo le misure singole. Attivala dall'orologio o dall'app ufficiale."
     report.automatic == true && report.answered -> "Misura automatica attiva, ma l'orologio non ha ancora valori salvati."

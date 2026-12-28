@@ -4,7 +4,7 @@ App Android personale che legge via Bluetooth LE i dati dello smartwatch **P5** 
 
 > Non è un dispositivo medico: i valori sono indicativi.
 
-## Funzioni (v1.8.0)
+## Funzioni (v1.9.0)
 
 - Ricerca del "P5", anche tra i dispositivi associati; l'app ricorda quello scelto e si riconnette da sola.
 - **Cosa collegare** (scheda Orologio): un interruttore per ogni misura, per ogni tipo di notifica e per l'audio (vedi sotto).
@@ -12,6 +12,7 @@ App Android personale che legge via Bluetooth LE i dati dello smartwatch **P5** 
 - Batteria, passi, distanza, calorie.
 - Cinque sezioni: **Battito, Saturazione, Stress, Sonno, Confronto**.
 - Battito, Saturazione e Stress: **"Misura ora"** avvia la misura sull'orologio e salva il risultato; sotto ci sono il grafico di oggi, la settimana (ultimi 7 giorni) e il mese (ultimi 30), con min/media/max.
+- **Saturazione automatica**: Claude Fit la misura ogni 30 minuti (all'ora e alla mezza, con qualche minuto di tolleranza), anche di notte, e salva il valore. Serve l'orologio al polso e collegato; una notifica fissa tiene attiva l'app. Si salta durante una sessione di battito. Si spegne in "Cosa collegare". Dopo un riavvio del telefono o un aggiornamento, apri l'app una volta.
 - **Sonno**: le ore dormite nella settimana e nel mese; toccando una colonna si aprono sotto il grafico fasi e durate di quella notte, toccandola di nuovo si chiudono.
 - **Confronto**: battito, saturazione e stress uno sopra l'altro sullo stesso asse del tempo (oggi, settimana, mese). Toccando si leggono i tre valori dello stesso momento; ogni misura ha la propria scala.
 - **Dati passati dell'orologio**: l'app li copia sul telefono da sola quando si collega o la apri (al massimo ogni 10 minuti), poi ogni ora finché resta collegata; oppure con "Aggiorna storico". L'orologio conserva saturazione e stress di oggi e ieri; battito e sonno per 2 giorni e 3 notti, o per 7 giorni sui modelli recenti. Le misure automatiche vanno attivate sull'orologio.
@@ -84,7 +85,7 @@ Notifiche (comando `0x41`, su FEE2):
 
 I pacchetti più lunghi di MTU − 3 byte partono in più scritture di fila [9]. Il testo è limitato a 240 byte.
 
-Misure a richiesta (partono solo premendo "Misura ora"):
+Misure (partono premendo "Misura ora"; la saturazione anche ogni 30 minuti, se attiva):
 
 | Dato | Avvio | Arresto | Risultato | Fonte |
 |---|---|---|---|---|
@@ -135,6 +136,7 @@ L'unico punto che scrive su una caratteristica è `GattLink.send`, che accetta s
 - "Misura ora" per battito, saturazione e stress: se l'orologio parte, quanto impiega e se il valore coincide.
 - Sessione lunga a schermo spento su HyperOS.
 - Storico: a quali letture risponde il P5 (riga "Risposte storico" in Diagnostica) e se valori e orari coincidono con l'orologio.
+- Saturazione automatica: se continua tutta la notte su HyperOS e se lo schermo dell'orologio si accende.
 - "Trova orologio": se il P5 vibra e si ferma da solo.
 - Notifiche: arrivo, icona giusta, accenti, testi lunghi, fine della chiamata.
 - Audio: distacco di multimediale e chiamate su HyperOS, anche ad app chiusa, e nome del dispositivo audio del P5.

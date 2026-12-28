@@ -45,6 +45,7 @@ class WatchNotificationService : NotificationListenerService() {
     override fun onListenerConnected() {
         // Dopo un riavvio del telefono l'orologio si ricollega senza aprire l'app.
         if (LinkItem.of(LinkGroup.NOTIFICATIONS).any(app.links::isOn)) app.connectIfNeeded()
+        if (app.autoOxygenOn) AutoOxygenService.schedule(app)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
