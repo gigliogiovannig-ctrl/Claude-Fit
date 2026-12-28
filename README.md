@@ -4,7 +4,7 @@ App Android personale che legge via Bluetooth LE i dati dello smartwatch **P5** 
 
 > Non è un dispositivo medico: i valori sono indicativi.
 
-## Funzioni (v1.7.1)
+## Funzioni (v1.8.0)
 
 - Ricerca del "P5", anche tra i dispositivi associati; l'app ricorda quello scelto e si riconnette da sola.
 - **Cosa collegare** (scheda Orologio): un interruttore per ogni misura, per ogni tipo di notifica e per l'audio (vedi sotto).
@@ -18,7 +18,7 @@ App Android personale che legge via Bluetooth LE i dati dello smartwatch **P5** 
 - Sessioni di battito in continuo (in fondo a Battito): grafico live, eliminazione con conferma, esportazione CSV. Continuano a schermo spento.
 - Diagnostica (in fondo a Orologio): servizi trovati e pacchetti grezzi FEE1/FEE3, con copia e condivisione.
 - "Aggiorna app" (scheda Orologio): scarica da GitHub l'ultima versione e ne propone l'installazione. Si collega solo quando premi il tasto.
-- **"Trova orologio": presente ma disattivato** (vedi sotto).
+- **"Trova orologio"** (scheda Orologio): fa vibrare l'orologio, se è collegato.
 
 ## Installare l'APK
 
@@ -114,13 +114,13 @@ Fonti:
 
 Gadgetbridge e moyoung-watch sono AGPL: qui sono usati solo i fatti del protocollo, nessun codice copiato.
 
-### Perché "Trova orologio" è disattivato
+### Trova orologio
 
-Più fonti concordano sul comando `0x61`, ma il sorgente di Gadgetbridge non era leggibile durante lo sviluppo e quindi non è confermato che il payload sia vuoto. Il pacchetto previsto sarebbe `FE EA 20 05 61`. Per attivarlo: verificare `onFindDevice` in `MoyoungDeviceSupport.java` di Gadgetbridge (o catturare il traffico dell'app ufficiale), poi mettere `enabled = true` in `WatchCommand.kt`.
+`61` senza payload, su FEE2: `FE EA 20 05 61`. Confermato da [4], [6] e dal sorgente di Gadgetbridge [8], secondo cui l'orologio vibra tre volte e si ferma da solo. Funziona solo con l'orologio collegato.
 
 ### Sicurezza dell'orologio
 
-L'unico punto che scrive su una caratteristica è `GattLink.send`, che accetta solo FEE2 e solo i comandi attivi nell'allowlist. FEE5 e FEE6 non vengono mai scritte. L'app invia solo le letture dello storico, le misure a richiesta e le notifiche elencate sopra. Non cambia impostazioni.
+L'unico punto che scrive su una caratteristica è `GattLink.send`, che accetta solo FEE2 e solo i comandi attivi nell'allowlist. FEE5 e FEE6 non vengono mai scritte. L'app invia solo le letture dello storico, le misure a richiesta, le notifiche e "Trova orologio" elencati sopra. Non cambia impostazioni.
 
 ## Struttura
 
@@ -135,6 +135,7 @@ L'unico punto che scrive su una caratteristica è `GattLink.send`, che accetta s
 - "Misura ora" per battito, saturazione e stress: se l'orologio parte, quanto impiega e se il valore coincide.
 - Sessione lunga a schermo spento su HyperOS.
 - Storico: a quali letture risponde il P5 (riga "Risposte storico" in Diagnostica) e se valori e orari coincidono con l'orologio.
+- "Trova orologio": se il P5 vibra e si ferma da solo.
 - Notifiche: arrivo, icona giusta, accenti, testi lunghi, fine della chiamata.
 - Audio: distacco di multimediale e chiamate su HyperOS, anche ad app chiusa, e nome del dispositivo audio del P5.
 - Sonno: durate, data della notte e orario del risveglio uguali a quelli dell'orologio.
