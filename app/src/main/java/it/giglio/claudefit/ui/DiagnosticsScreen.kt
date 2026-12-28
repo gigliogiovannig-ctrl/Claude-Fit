@@ -93,7 +93,7 @@ private fun historyText(sync: HistorySync) = sync.error
     ?: sync.finishedAt?.let {
         val answers = HealthKind.entries.map { it.label to sync.answered[it] } + ("Sonno" to sync.sleepAnswered)
         (listOf(answers.joinToString { (label, ok) -> "$label ${when (ok) { true -> "sì"; false -> "no"; null -> "non richiesto" }}" }) +
-            sync.reports.map { (kind, report) -> "${kind.label}: ${automaticText(report)}" }).joinToString("\n")
+            sync.reports.map { (kind, report) -> "${kind.label}: ${automaticText(kind, report)}" }).joinToString("\n")
     }
     ?: "non ancora letto"
 

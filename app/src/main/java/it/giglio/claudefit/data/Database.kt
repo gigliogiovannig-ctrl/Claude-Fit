@@ -102,6 +102,13 @@ interface MeasurementDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(values: List<MeasurementEntity>)
 
+    /** Misure con lo stesso valore entro [range] millisecondi da [time], esclusa quella esattamente a [time]. */
+    @Query(
+        "SELECT COUNT(*) FROM measurements WHERE kind = :kind AND value = :value " +
+            "AND timeMillis BETWEEN :time - :range AND :time + :range AND timeMillis != :time",
+    )
+    suspend fun countNear(kind: HealthKind, value: Int, time: Long, range: Long): Int
+
     @Query(
         "SELECT day, MIN(value) AS min, AVG(value) AS average, MAX(value) AS max, COUNT(*) AS count " +
             "FROM measurements WHERE kind = :kind GROUP BY day ORDER BY day DESC",

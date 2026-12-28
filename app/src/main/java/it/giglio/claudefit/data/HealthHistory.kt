@@ -39,7 +39,11 @@ class HealthHistory(
     private val measuring: () -> Boolean,
 ) {
     private val mutex = Mutex()
-    private val reader = HistoryReader(client::query) { values -> dao.save(values.map(MeasurementEntity::of)) }
+    private val reader = HistoryReader(
+        client::query,
+        save = { values -> dao.save(values.map(MeasurementEntity::of)) },
+        alreadySaved = { dao.countNear(it.kind, it.value, it.timeMillis, SAME_MEASURE) > 0 },
+    )
     private val sleepReader = SleepReader(client::query) { night, records -> sleepDao.replace(night, records) }
     @Volatile private var lastAttempt: Long? = null
     private val _sync = MutableStateFlow(HistorySync())
@@ -105,6 +109,7 @@ class HealthHistory(
     private companion object {
         const val AUTO_INTERVAL = 10 * 60_000L
         const val REPEAT_INTERVAL = 60 * 60_000L
+        const val SAME_MEASURE = 2 * 60_000L
         const val CHECK_INTERVAL = 5 * 60_000L
     }
 }

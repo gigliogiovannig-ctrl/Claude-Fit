@@ -45,9 +45,10 @@ data class MeasureState(
     val running: Boolean = true,
     val live: Int? = null,
     val error: String? = null,
+    val automatic: Boolean = false,
 )
 
-/** Avvia una misura sull'orologio quando l'utente preme il tasto. Una sola alla volta: il sensore è lo stesso. */
+/** Avvia una misura sull'orologio, su richiesta dell'utente o di [AutoOxygen]. Una sola alla volta: il sensore è lo stesso. */
 class HealthMeasurer(
     private val link: MeasureLink,
     private val scope: CoroutineScope,
@@ -59,17 +60,19 @@ class HealthMeasurer(
     val state: StateFlow<MeasureState?> = _state.asStateFlow()
     val running: Boolean get() = _state.value?.running == true
 
-    fun start(kind: HealthKind) {
-        if (running) return
-        _state.value = MeasureState(kind, clock.millis())
-        job = scope.launch {
+    /** @return null se c'è già una misura in corso. */
+    @Synchronized
+    fun start(kind: HealthKind, automatic: Boolean = false): Job? {
+        if (running) return null
+        _state.value = MeasureState(kind, clock.millis(), automatic = automatic)
+        return scope.launch {
             var error: String? = null
             try {
                 error = measure(kind)
             } finally {
                 _state.update { it?.copy(running = false, live = null, error = error) }
             }
-        }
+        }.also { job = it }
     }
 
     fun cancel() {

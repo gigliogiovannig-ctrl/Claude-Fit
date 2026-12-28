@@ -13,6 +13,7 @@ enum class LinkItem(val group: LinkGroup, val label: String, val note: String? =
     LIVE_HEART(LinkGroup.MEASURES, "Misura del battito", "Misura ora e sessioni"),
     HEART_HISTORY(LinkGroup.MEASURES, "Storico battito"),
     OXYGEN_HISTORY(LinkGroup.MEASURES, "Saturazione", "Storico e Misura ora"),
+    OXYGEN_AUTO(LinkGroup.MEASURES, "Saturazione automatica", "Una misura ogni 30 minuti, anche di notte"),
     STRESS_HISTORY(LinkGroup.MEASURES, "Stress", "Storico e Misura ora"),
     SLEEP(LinkGroup.MEASURES, "Sonno"),
 

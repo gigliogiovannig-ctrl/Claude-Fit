@@ -8,7 +8,7 @@ package it.giglio.claudefit.protocol
  * o su una cattura del traffico dell'app ufficiale. Fonti nel README.
  *
  * I comandi attivi leggono lo storico, mostrano una notifica, fanno vibrare l'orologio, oppure avviano e fermano una misura (MEASURE_*),
- * che parte solo quando l'utente preme "Misura ora". Nessuno cambia impostazioni.
+ * che parte con "Misura ora" oppure, per la saturazione, ogni 30 minuti se l'utente lo lascia attivo. Nessuno cambia impostazioni.
  */
 enum class WatchCommand(
     val code: Int,

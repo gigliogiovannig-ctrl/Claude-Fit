@@ -45,6 +45,14 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
+        <service
+            android:name=".service.AutoOxygenService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <receiver
+            android:name=".service.AutoOxygenReceiver"
+            android:exported="false" />
+
         <!-- Attivo solo se l'utente concede l'accesso alle notifiche. -->
         <service
             android:name=".service.WatchNotificationService"
